@@ -10,7 +10,7 @@ function stateOf(receipt) {
   if (receipt.closed) return 'Closed RR';
   if (receipt.status === 'submitted' && receipt.started) return 'Active RR';
   if (receipt.status === 'submitted') return 'Waiting';
-  return 'Needs set no';
+  return 'Details pending';
 }
 
 function Stat({ label, value, progress, tone }) {
@@ -64,7 +64,6 @@ export default function DashboardScreen({ navigation }) {
   const total = stats ? Number(stats.submitted_count || 0) + Number(stats.draft_count || 0) : null;
   const active = receipts.filter((item) => item.active);
   const waiting = receipts.filter((item) => item.status === 'submitted' && !item.started && !item.closed);
-  const manager = user.role !== 'owner';
   const current = active.find((item) => item.id === workingId) || null;
 
   function choose(id) {
@@ -73,7 +72,7 @@ export default function DashboardScreen({ navigation }) {
   }
 
   function requestEntry(item) {
-    if (!manager && active.length < 2) {
+    if (active.length < 2) {
       choose(item.id);
       return;
     }
@@ -136,16 +135,16 @@ export default function DashboardScreen({ navigation }) {
           const started = current?.id === item.id;
           return (
             <View key={item.id} style={[styles.pick, started && styles.pickOn]}>
-              <Pressable onPress={() => requestEntry(item)} style={user.role === 'owner' ? styles.pickBody : null}>
+              <Pressable onPress={() => requestEntry(item)} style={styles.pickBody}>
                 <Text style={styles.rowTitle}>{item.rrNo}</Text>
                 <Text style={styles.meta}>{item.stationFrom} → {item.stationTo}</Text>
                 <Text style={started ? styles.startedMark : styles.startMark}>{started ? 'Entry started' : 'Start the entry'}</Text>
               </Pressable>
-              {user.role === 'owner' ? (
+              {(
                 <Pressable style={styles.closeCorner} onPress={() => navigation.navigate('RrClose', { id: item.id })}>
                   <Text style={styles.closeText}>RR closed</Text>
                 </Pressable>
-              ) : null}
+              )}
             </View>
           );
         }) : null}
@@ -162,17 +161,17 @@ export default function DashboardScreen({ navigation }) {
         ) : active.length ? (
           <Text style={styles.meta}>Choose the RR you want to start.</Text>
         ) : (
-          <Text style={styles.meta}>No active RR. An admin starts an uploaded RR before truck and load entry.</Text>
+          <Text style={styles.meta}>No active RR. Start an uploaded RR before truck and load entry.</Text>
         )}
-        {user.role === 'owner' ? waiting.map((item) => (
+        {waiting.map((item) => (
           <View key={item.id} style={styles.pick}>
             <Text style={styles.rowTitle}>{item.rrNo}</Text>
-            <Text style={styles.meta}>Waiting for the admin to start</Text>
+            <Text style={styles.meta}>Waiting to start</Text>
             <Pressable style={styles.start} onPress={() => startReceipt(item.id)}>
               <Text style={styles.startText}>Start RR</Text>
             </Pressable>
           </View>
-        )) : null}
+        ))}
         </>) : null}
       </View>
 
@@ -190,7 +189,7 @@ export default function DashboardScreen({ navigation }) {
               <Text style={styles.meta}>{item.stationFrom} → {item.stationTo}</Text>
               <Text style={styles.meta}>{item.partyName || 'Party not entered'} · {formatWhen(item.uploadedAt)}</Text>
             </Pressable>
-            {user.role === 'owner' && item.closed ? (
+            {item.closed ? (
               <Pressable style={styles.reopen} onPress={() => reopenReceipt(item.id)}>
                 <Text style={styles.reopenText}>Reopen</Text>
               </Pressable>
@@ -203,7 +202,7 @@ export default function DashboardScreen({ navigation }) {
         </>) : null}
       </View>
 
-      {user.role === 'owner' ? (
+      {(
         <View style={styles.block}>
           <Pressable style={styles.blockHead} onPress={() => toggle('report')}>
             <Text style={styles.blockTitle}>Report</Text>
@@ -216,9 +215,9 @@ export default function DashboardScreen({ navigation }) {
             </Pressable>
           ) : null}
         </View>
-      ) : null}
+      )}
 
-      {user.role === 'owner' ? (
+      {(
         <View style={styles.block}>
           <Pressable style={styles.blockHead} onPress={() => toggle('masters')}>
             <Text style={styles.blockTitle}>Masters</Text>
@@ -228,11 +227,13 @@ export default function DashboardScreen({ navigation }) {
           <Pressable style={styles.master} onPress={() => navigation.navigate('Parties')}><Text style={styles.rowTitle}>Parties and units</Text><Text style={styles.link}>Open</Text></Pressable>
           <Pressable style={styles.master} onPress={() => navigation.navigate('RrMaster')}><Text style={styles.rowTitle}>RR Master</Text><Text style={styles.link}>Open</Text></Pressable>
           <Pressable style={styles.master} onPress={() => navigation.navigate('UploadedPdfs')}><Text style={styles.rowTitle}>Uploaded PDFs</Text><Text style={styles.link}>Open</Text></Pressable>
-          <Pressable style={styles.master} onPress={() => navigation.navigate('Managers')}><Text style={styles.rowTitle}>Managers</Text><Text style={styles.link}>Open</Text></Pressable>
+          {user.role === 'owner' ? (
+            <Pressable style={styles.master} onPress={() => navigation.navigate('Managers')}><Text style={styles.rowTitle}>Managers</Text><Text style={styles.link}>Open</Text></Pressable>
+          ) : null}
           <Pressable style={styles.master} onPress={() => navigation.navigate('Audit')}><Text style={styles.rowTitle}>Audit log</Text><Text style={styles.link}>Open</Text></Pressable>
           </>) : null}
         </View>
-      ) : null}
+      )}
       <EntryPrompt prompt={prompt} onExit={() => setPrompt(null)} onConfirm={confirmEntry} />
     </ScrollView>
   );

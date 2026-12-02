@@ -3,6 +3,8 @@ import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 
 import StatementHeader, { StatementFields } from '../StatementHeader';
 import { api } from '../api';
 import { colors } from '../theme';
+import { downloadTruck, printTruck, shareTruck } from '../truckFile';
+import { confirmDeleteTruck } from '../deleteTruck';
 
 function matchParty(parties, typed) {
   const query = String(typed || '').trim().toLowerCase();
@@ -88,6 +90,24 @@ export default function TruckDetailScreen({ route, navigation }) {
     setEditUnitOpen(false);
     setError('');
     setIsEditing(false);
+  }
+
+  async function run(action) {
+    setError('');
+    try {
+      await action(truck);
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  async function deleteTruck() {
+    setError('');
+    try {
+      if (await confirmDeleteTruck(truck)) navigation.goBack();
+    } catch (err) {
+      setError(err.message);
+    }
   }
 
   async function saveEdit() {
@@ -246,10 +266,27 @@ export default function TruckDetailScreen({ route, navigation }) {
               ['Delivery to', truck.deliveryTo],
             ]} />
 
+            <View style={styles.fileRow}>
+              <Pressable style={styles.fileButton} onPress={() => run(printTruck)}>
+                <Text style={styles.fileButtonText}>Print</Text>
+              </Pressable>
+              <Pressable style={styles.fileButton} onPress={() => run(shareTruck)}>
+                <Text style={styles.fileButtonText}>Share</Text>
+              </Pressable>
+              <Pressable style={styles.fileButton} onPress={() => run(downloadTruck)}>
+                <Text style={styles.fileButtonText}>Download</Text>
+              </Pressable>
+            </View>
+
             <View style={styles.buttonRow}>
               <Pressable style={styles.editButton} onPress={startEditing}>
                 <Text style={styles.editButtonText}>Edit Truck</Text>
               </Pressable>
+              {!truck.closed ? (
+                <Pressable style={styles.deleteButton} onPress={deleteTruck}>
+                  <Text style={styles.deleteButtonText}>Delete</Text>
+                </Pressable>
+              ) : null}
               {navigation?.canGoBack?.() ? (
                 <Pressable style={styles.backButton} onPress={() => navigation.goBack()}>
                   <Text style={styles.backButtonText}>Back</Text>
@@ -288,7 +325,12 @@ const styles = StyleSheet.create({
   optionOnText: { fontWeight: '800', color: colors.greenDeep },
   optionText: { color: colors.ink },
   buttonRow: { flexDirection: 'row', gap: 10, marginTop: 12 },
+  fileRow: { flexDirection: 'row', gap: 8 },
+  fileButton: { flex: 1, backgroundColor: colors.green, borderRadius: 12, paddingVertical: 12, alignItems: 'center' },
+  fileButtonText: { color: colors.onYellow, fontWeight: '800' },
   editButton: { flex: 1, backgroundColor: '#1d4ed8', borderRadius: 12, paddingVertical: 14, alignItems: 'center', justifyContent: 'center' },
+  deleteButton: { backgroundColor: colors.danger, borderRadius: 12, paddingVertical: 14, paddingHorizontal: 18, alignItems: 'center', justifyContent: 'center' },
+  deleteButtonText: { color: '#ffffff', fontWeight: '800', fontSize: 16 },
   editButtonText: { color: '#ffffff', fontWeight: '800', fontSize: 16 },
   saveButton: { flex: 1, backgroundColor: colors.green, borderRadius: 12, paddingVertical: 14, alignItems: 'center', justifyContent: 'center' },
   saveButtonText: { color: '#ffffff', fontWeight: '800', fontSize: 16 },

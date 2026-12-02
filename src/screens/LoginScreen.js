@@ -6,6 +6,7 @@ import { colors } from '../theme';
 import { useAuth } from '../auth';
 
 const shed = require('../../assets/shed-bg.jpg');
+const logo = require('../../assets/ksp-logo.png');
 
 export default function LoginScreen() {
   const { setUser } = useAuth();
@@ -36,6 +37,7 @@ export default function LoginScreen() {
     <View style={styles.screen}>
       <Image source={shed} style={styles.photo} resizeMode="cover" />
       <View style={styles.card}>
+        <Image source={logo} style={styles.logo} resizeMode="contain" />
         <Text style={styles.kicker}>RAILWAY GOODS OFFICE</Text>
         <Text style={styles.hero}>{APP_NAME}</Text>
         <Text style={styles.lead}>Sign in to the shed.</Text>
@@ -56,6 +58,7 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.greenDeep },
   photo: { ...StyleSheet.absoluteFillObject, width: '100%', height: '100%' },
   kicker: { color: colors.gold, letterSpacing: 1.6, fontSize: 12, fontWeight: '700' },
+  logo: { width: 96, height: 96, alignSelf: 'center', marginBottom: 8 },
   hero: { color: colors.greenDeep, fontSize: 30, fontWeight: '800', marginTop: 4, marginBottom: 4 },
   card: {
     position: 'absolute',

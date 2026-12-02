@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { ReportTable } from '../ReportSheet';
+import ReportTotals from '../ReportTotals';
 import { colors } from '../theme';
 import { downloadReport, printReport, shareReport } from '../reportFile';
 
@@ -33,6 +34,7 @@ export default function ReportViewScreen({ route, navigation }) {
         </View>
       )}
       <ReportTable items={items} />
+      <ReportTotals summary={report.summary} />
     </View>
   );
 }

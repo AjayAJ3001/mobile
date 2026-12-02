@@ -1,5 +1,5 @@
 import { APP_NAME } from './brand';
-import { PRINT_LOGO } from './printLogo';
+import { brandHeader } from './printBrand';
 
 export function escapeHtml(value) {
   return String(value ?? '').replace(/[&<>"']/g, (char) => ({
@@ -53,24 +53,21 @@ export function statementDocument({ title, reference, fields = [], body = '' }) 
     table.data th, table.data td { border: 1px solid #d5e1ec; padding: 7px 8px; text-align: left; font-size: 12px; }
     table.data th { background: #0B1B33; color: #ffffff; }
     table.data tr { page-break-inside: avoid; }
+    .auth { margin-top: 28px; display: flex; justify-content: flex-end; page-break-inside: avoid; }
+    .auth-box { width: 62mm; text-align: center; }
+    .sign { height: 22mm; border-bottom: 1px solid #122033; margin-bottom: 6px; }
+    .who { font-size: 13px; font-weight: 800; letter-spacing: 0.06em; color: #0B1B33; }
     .foot { margin-top: 22px; border-top: 1px solid #d5e1ec; padding-top: 8px; text-align: center; font-size: 10px; letter-spacing: 0.08em; color: #5d6d7e; }
   </style>
 </head>
 <body>
-  <table class="head">
-    <tr>
-      <td style="width: 84px;"><img class="logo" src="${PRINT_LOGO}" alt="KSP Goods Shed" /></td>
-      <td>
-        <div class="name">${escapeHtml(APP_NAME)}</div>
-        <div class="sub">RAILWAY GOODS OFFICE</div>
-      </td>
-    </tr>
-  </table>
+  ${brandHeader('page')}
   <div class="rule"></div>
   <div class="doc">${escapeHtml(title)}</div>
   ${reference ? `<div class="ref">${escapeHtml(reference)}</div>` : ''}
   ${fields.length ? `<table class="meta">${fieldRows(fields)}</table>` : ''}
   ${body}
+  <div class="auth"><div class="auth-box"><div class="sign"></div><div class="who">KSP Authorised</div></div></div>
   <div class="foot">${escapeHtml(APP_NAME)}</div>
 </body>
 </html>`;

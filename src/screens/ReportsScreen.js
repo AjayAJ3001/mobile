@@ -3,8 +3,9 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { api } from '../api';
 import { colors } from '../theme';
-import { downloadReport, shareReport } from '../reportFile';
-import { REPORT_MODES, buildReport, reportChoices } from '../reportData';
+import { downloadReport, printReport, shareReport } from '../reportFile';
+import ReportTotals from '../ReportTotals';
+import { REPORT_MODES, buildReport, reportChoices, withSummary } from '../reportData';
 
 function Drop({ label, value, placeholder, options, format = (item) => item, open, onToggle, onPick }) {
   return (
@@ -32,6 +33,7 @@ function Drop({ label, value, placeholder, options, format = (item) => item, ope
 
 export default function ReportPanel({ navigation }) {
   const [rows, setRows] = useState([]);
+  const [rrTotals, setRrTotals] = useState({});
   const [error, setError] = useState('');
   const [mode, setMode] = useState('rr');
   const [value, setValue] = useState('');
@@ -41,14 +43,17 @@ export default function ReportPanel({ navigation }) {
 
   useFocusEffect(useCallback(() => {
     api('/api/reports')
-      .then((data) => setRows(data.rows || []))
+      .then((data) => {
+        setRows(data.rows || []);
+        setRrTotals(data.rrTotals || {});
+      })
       .catch((err) => setError(err.message));
   }, []));
 
   const choices = useMemo(() => reportChoices(rows, mode), [rows, mode]);
   const report = useMemo(() => buildReport(rows, mode, { value, from, to }), [rows, mode, value, from, to]);
   const placeholder = { rr: 'All RR no', truck: 'All trucks', set: 'All sets', bags: 'All bags', date: 'Any date' }[mode];
-  const allReport = { label: 'All reports', groups: report.groups };
+  const allReport = withSummary({ label: 'All reports', groups: report.groups }, rrTotals);
 
   function changeMode(next) {
     setMode(next);
@@ -66,6 +71,7 @@ export default function ReportPanel({ navigation }) {
     return (
       <View style={styles.lineActions}>
         <Pressable style={styles.mini} onPress={() => navigation.navigate('ReportPreview', { report })}><Text style={styles.miniText}>View</Text></Pressable>
+        <Pressable style={styles.mini} onPress={() => printReport(report).catch((err) => setError(err.message))}><Text style={styles.miniText}>Print</Text></Pressable>
         <Pressable style={[styles.mini, styles.share]} onPress={() => shareReport(report).catch((err) => setError(err.message))}><Text style={styles.shareText}>Share</Text></Pressable>
         <Pressable style={styles.mini} onPress={() => downloadReport(report).catch((err) => setError(err.message))}><Text style={styles.miniText}>Download</Text></Pressable>
       </View>
@@ -121,9 +127,9 @@ export default function ReportPanel({ navigation }) {
             <Text style={styles.totals}>{group.trucks} · {group.bags} bags</Text>
           </View>
           {group.items.map((item) => {
-            const one = { label: `${item.truckNo} · Wagon ${item.wagonNo || '—'}`, groups: [{ title: group.title, items: [item] }] };
+            const one = withSummary({ label: `${item.truckNo} · Wagon ${item.wagonNo || '—'}`, groups: [{ title: group.title, items: [item] }] }, rrTotals);
             return (
-              <View key={`${item.rrNo}-${item.truckNo}-${item.setNo}-${item.sno}`}>
+              <View key={`${item.rrNo}-${item.truckNo}-${item.setNo}-${item.wagonNo}-${item.sno}`}>
                 <Pressable style={styles.line} onPress={() => openReport(one)}>
                   <Text style={styles.truckNo} numberOfLines={1}>{item.truckNo}</Text>
                   <Text style={styles.wagonLine} numberOfLines={1}>Wagon {item.wagonNo || '—'}</Text>
@@ -136,6 +142,7 @@ export default function ReportPanel({ navigation }) {
           })}
         </View>
       ))}
+      {report.groups.length ? <ReportTotals summary={allReport.summary} /> : null}
       {!report.groups.length && !error ? <Text style={styles.meta}>No trucks have taken bags yet.</Text> : null}
     </ScrollView>
   );

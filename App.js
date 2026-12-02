@@ -120,17 +120,17 @@ export default function App() {
                   <Stack.Screen name="ClosedLoad" component={ClosedLoadScreen} options={({ route }) => ({ title: `RR ${route.params?.rrNo || ''}` })} />
                   <Stack.Screen name="ClosedLoadView" component={ClosedLoadViewScreen} options={{ title: 'View' }} />
                   <Stack.Screen name="Profile" component={ProfileScreen} options={{ title: 'Profile' }} />
+                  {/* Admin panel: the admin and managers both get these screens. */}
+                  <Stack.Screen name="Parties" component={PartiesScreen} options={{ title: 'Parties and units' }} />
+                  <Stack.Screen name="RrMaster" component={RrMasterScreen} options={{ title: 'RR Master' }} />
+                  <Stack.Screen name="UploadedPdfs" component={UploadedPdfsScreen} options={{ title: 'Uploaded PDFs' }} />
+                  <Stack.Screen name="Reports" component={ReportsScreen} options={{ title: 'Report' }} />
+                  <Stack.Screen name="ReportView" component={ReportViewScreen} options={({ route }) => ({ title: route.params?.report?.label || 'Report' })} />
+                  <Stack.Screen name="ReportPreview" component={ReportViewScreen} options={{ title: 'View' }} />
+                  <Stack.Screen name="Audit" component={AuditScreen} options={{ title: 'Audit log' }} />
+                  {/* User management stays with the admin only. */}
                   {user.role === 'owner' ? (
-                    <>
-                      <Stack.Screen name="Parties" component={PartiesScreen} options={{ title: 'Parties and units' }} />
-                      <Stack.Screen name="RrMaster" component={RrMasterScreen} options={{ title: 'RR Master' }} />
-                      <Stack.Screen name="UploadedPdfs" component={UploadedPdfsScreen} options={{ title: 'Uploaded PDFs' }} />
-                      <Stack.Screen name="Reports" component={ReportsScreen} options={{ title: 'Report' }} />
-                      <Stack.Screen name="ReportView" component={ReportViewScreen} options={({ route }) => ({ title: route.params?.report?.label || 'Report' })} />
-                      <Stack.Screen name="ReportPreview" component={ReportViewScreen} options={{ title: 'View' }} />
-                      <Stack.Screen name="Managers" component={ManagersScreen} options={{ title: 'Managers' }} />
-                      <Stack.Screen name="Audit" component={AuditScreen} options={{ title: 'Audit log' }} />
-                    </>
+                    <Stack.Screen name="Managers" component={ManagersScreen} options={{ title: 'Managers' }} />
                   ) : null}
                   <Stack.Screen name="Load" component={LoadScreen} options={({ route }) => ({ title: route.params.truck.truckNo })} />
                   <Stack.Screen name="LoadView" component={LoadViewScreen} options={{ title: 'View' }} />

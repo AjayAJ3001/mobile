@@ -5,6 +5,19 @@ import { api } from '../api';
 import { calcTruckTrip } from '../truckTrip';
 import { colors } from '../theme';
 
+/** Light colour for each repeat trip of the same truck (trip 1 stays dark green). */
+const TRIP_TONES = [
+  { bg: '#BAE6FD', line: '#38BDF8', ink: '#0C4A6E' }, // Trip 2: light blue
+  { bg: '#FED7AA', line: '#FB923C', ink: '#7C2D12' }, // Trip 3: light orange
+  { bg: '#E9D5FF', line: '#C084FC', ink: '#581C87' }, // Trip 4: light purple
+  { bg: '#FBCFE8', line: '#F472B6', ink: '#831843' }, // Trip 5: light pink
+  { bg: '#FEF08A', line: '#FACC15', ink: '#713F12' }, // Trip 6: light yellow
+];
+
+function tripTone(trip) {
+  return TRIP_TONES[(trip - 2) % TRIP_TONES.length];
+}
+
 function Field({ label, value }) {
   return (
     <View style={styles.pairItem}>
@@ -37,7 +50,7 @@ export default function LoadsScreen({ navigation }) {
   const totalBagsTaken = loadedTrucks.reduce((sum, t) => sum + (Number(t.load.bags) || 0), 0);
   const openedSets = openedTrucks[0]?.sets || [];
   const totalBags = openedSets.reduce((sum, s) => sum + (Number(s.totalBags) || 0), 0);
-  const balanceBags = totalBags > 0 ? totalBags - totalBagsTaken : null;
+  const balanceBags = openedSets.length ? openedSets.reduce((sum, s) => sum + (Number(s.balanceBags) || 0), 0) : null;
 
   return (
     <ScrollView contentContainerStyle={styles.page}>
@@ -90,10 +103,10 @@ export default function LoadsScreen({ navigation }) {
             const trip = calcTruckTrip(rawTruck, openedTrucks);
             const truck = { ...rawTruck, trip };
             const filled = Boolean(truck.load);
-            const repeat = filled && trip > 1;
-            const textStyle = filled && (repeat ? styles.repeatText : styles.filledText);
+            const tone = filled && trip > 1 ? tripTone(trip) : null;
+            const textStyle = filled && (tone ? { color: tone.ink } : styles.filledText);
             return (
-              <Pressable key={truck.id} style={[styles.entry, filled && (repeat ? styles.repeat : styles.filled)]} onPress={() => navigation.navigate('Load', { truck })}>
+              <Pressable key={truck.id} style={[styles.entry, filled && (tone ? { backgroundColor: tone.bg, borderColor: tone.line } : styles.filled)]} onPress={() => navigation.navigate('Load', { truck })}>
                 <View style={styles.entryBody}>
                   <Text style={[styles.sno, textStyle]}>S.no: {truck.sno} · Trip {trip}</Text>
                   <Text style={[styles.truckNo, textStyle]}>{truck.truckNo}</Text>
@@ -103,7 +116,7 @@ export default function LoadsScreen({ navigation }) {
                       : `Bags — · Set — · Wagon — · ${truck.deliveryTo || '—'}`}
                   </Text>
                 </View>
-                <View style={[styles.chevronRight, filled && (repeat ? styles.repeatChevron : styles.filledChevron)]} />
+                <View style={[styles.chevronRight, filled && (tone ? { borderColor: tone.ink } : styles.filledChevron)]} />
               </Pressable>
             );
           })}
@@ -153,9 +166,6 @@ const styles = StyleSheet.create({
   filled: { backgroundColor: '#067647', borderColor: '#067647' },
   filledText: { color: '#ffffff' },
   filledChevron: { borderColor: '#ffffff' },
-  repeat: { backgroundColor: '#BAE6FD', borderColor: '#38BDF8' },
-  repeatText: { color: '#0C4A6E' },
-  repeatChevron: { borderColor: '#0C4A6E' },
   entryBody: { flex: 1, gap: 4 },
   sno: { fontWeight: '700', color: colors.ink },
   truckNo: { fontSize: 18, fontWeight: '700', color: colors.ink, letterSpacing: 1 },

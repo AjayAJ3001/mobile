@@ -5,8 +5,10 @@ const USER = 'gs_user';
 const WORKING = 'gs_working_rr';
 
 /** Change this when the computer Wi-Fi address changes. */
-export const CURRENT_WIFI_IP = '192.168.1.5';
+export const CURRENT_WIFI_IP = '192.168.5.59';
 const API_PORT = 4000;
+/** Stop waiting for the server after this long, so screens show an error instead of loading forever. */
+const REQUEST_TIMEOUT = 15000;
 
 export const COMPUTER_API = `http://${CURRENT_WIFI_IP}:${API_PORT}`;
 
@@ -156,15 +158,19 @@ export async function api(path, options = {}) {
     body = '{}';
   }
   let response;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), options.timeout || REQUEST_TIMEOUT);
   try {
-    response = await fetch(`${memory.baseUrl}${path}`, { method, headers, body });
+    response = await fetch(`${memory.baseUrl}${path}`, { method, headers, body, signal: controller.signal });
   } catch (err) {
     const message = err?.message || '';
-    if (/network request failed|failed to connect|network error|timed out|aborted/i.test(message)) {
+    if (err?.name === 'AbortError' || /network request failed|failed to connect|network error|timed out|aborted/i.test(message)) {
       found = false;
-      throw new Error(`Cannot reach ${CURRENT_WIFI_IP}. Change CURRENT_WIFI_IP in mobile/src/api.js to this computer's Wi-Fi address.`);
+      throw new Error(`Cannot reach the server at ${CURRENT_WIFI_IP}:${API_PORT}. Start the backend (npm run dev in the backend folder) and check that CURRENT_WIFI_IP in mobile/src/api.js is this computer's Wi-Fi address.`);
     }
     throw err instanceof Error ? err : new Error(message || 'Request failed.');
+  } finally {
+    clearTimeout(timer);
   }
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {

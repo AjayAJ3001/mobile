@@ -98,7 +98,7 @@ export function buildReport(rows, mode, filter = {}) {
   const groups = [...grouped.entries()].map(([title, items]) => ({
     title,
     items,
-    trucks: items.length,
+    trucks: new Set(items.map((item) => item.truckId ?? `${item.rrNo}-${item.sno}`)).size,
     bags: items.reduce((sum, item) => sum + Number(item.bags || 0), 0),
   }));
   return {
@@ -108,4 +108,24 @@ export function buildReport(rows, mode, filter = {}) {
     trucksGone: groups.reduce((sum, group) => sum + group.trucks, 0),
     totalBags: groups.reduce((sum, group) => sum + group.bags, 0),
   };
+}
+
+/** Totals shown at the bottom of a report: trucks, bags taken, and the RR total and balance for the RRs it covers. */
+export function reportSummary(items, rrTotals = {}) {
+  const list = items || [];
+  const rrIds = [...new Set(list.map((item) => item.receiptId).filter((id) => id != null))];
+  const rrBags = rrIds.reduce((sum, id) => sum + Number(rrTotals[id]?.totalBags || 0), 0);
+  const balanceBags = rrIds.reduce((sum, id) => sum + Number(rrTotals[id]?.balanceBags || 0), 0);
+  return {
+    totalTrucks: new Set(list.map((item) => item.truckId ?? `${item.rrNo}-${item.sno}`)).size,
+    bagsTaken: list.reduce((sum, item) => sum + Number(item.bags || 0), 0),
+    rrBags,
+    balanceBags,
+    rrCount: rrIds.length,
+  };
+}
+
+export function withSummary(report, rrTotals) {
+  const items = (report.groups || []).flatMap((group) => group.items || []);
+  return { ...report, summary: reportSummary(items, rrTotals) };
 }

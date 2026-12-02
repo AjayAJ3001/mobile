@@ -23,8 +23,8 @@ export default function RrBagViewScreen({ route }) {
         {!rr.sets?.length ? <Text style={styles.muted}>No sets.</Text> : null}
 
         <Text style={styles.section}>Vehicles</Text>
-        {(rr.vehicles || []).map((v) => (
-          <View key={`${v.sno}-${v.truckNo}`} style={styles.line}>
+        {(rr.vehicles || []).map((v, index) => (
+          <View key={`${v.sno}-${v.truckNo}-${v.wagonNo}-${index}`} style={styles.line}>
             <Text style={styles.title}>{v.sno}. {v.truckNo} · Trip {v.trip}</Text>
             <Text style={styles.muted}>
               Set {v.setNo} · Wagon {v.wagonNo || '—'} · {v.bags} bags · {v.deliveryTo || '—'}

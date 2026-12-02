@@ -20,8 +20,8 @@ export default function RrCloseViewScreen({ route }) {
           ['Total bags taken', report.totalBagsTaken],
           ['Trucks taken', report.trucksTaken],
         ]} />
-        {report.trucks.map((truck) => (
-          <View key={`${truck.sno}-${truck.truckNo}`} style={styles.truck}>
+        {report.trucks.map((truck, index) => (
+          <View key={`${truck.sno}-${truck.truckNo}-${truck.wagonNo || ''}-${index}`} style={styles.truck}>
             <Text style={styles.truckTitle}>{truck.sno}. {truck.truckNo}</Text>
             <Text style={styles.muted}>Set {truck.setNo} · {truck.bags} bags · {truck.deliveryTo || '—'}</Text>
           </View>

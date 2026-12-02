@@ -21,8 +21,8 @@ export default function ClosedLoadViewScreen({ route }) {
           ['Bags taken', String(report.bagsTaken)],
           ['Balance bags', String(report.balanceBags)],
         ]} />
-        {(report.trucks || []).map((truck) => (
-          <View key={`${truck.sno}-${truck.truckNo}`} style={styles.truck}>
+        {(report.trucks || []).map((truck, index) => (
+          <View key={`${truck.sno}-${truck.truckNo}-${truck.wagonNo || ''}-${index}`} style={styles.truck}>
             <Text style={styles.truckTitle}>{truck.sno}. {truck.truckNo} (Trip {truck.trip || 1})</Text>
             <Text style={styles.muted}>
               {truck.entered ? `Set ${truck.setNo} · ${truck.wagonNo || 'wagon'} · ${truck.bags} bags · ${truck.deliveryTo || '—'}` : 'Load not entered'}

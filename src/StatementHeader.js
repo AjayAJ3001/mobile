@@ -1,4 +1,6 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { Image, StyleSheet, Text, View } from 'react-native';
+
+const BRAND_LOGO = require('../assets/ksp-logo.png');
 import { APP_NAME } from './brand';
 import { colors } from './theme';
 
@@ -6,6 +8,7 @@ export default function StatementHeader({ title, reference }) {
   return (
     <View style={styles.head}>
       <View style={styles.band}>
+        <Image source={BRAND_LOGO} style={styles.logo} resizeMode="contain" />
         <Text style={styles.brand}>{APP_NAME}</Text>
       </View>
       <Text style={[styles.doc, !reference && styles.docAlone]}>{title}</Text>
@@ -35,8 +38,9 @@ export function StatementFields({ rows }) {
 
 const styles = StyleSheet.create({
   head: { borderWidth: 1.5, borderColor: colors.green, borderRadius: 12, overflow: 'hidden', backgroundColor: '#fff', marginBottom: 4 },
-  band: { backgroundColor: colors.greenDeep, paddingVertical: 12, paddingHorizontal: 10, alignItems: 'center' },
-  brand: { color: colors.paper, fontSize: 18, fontWeight: '700', letterSpacing: 0.6 },
+  band: { backgroundColor: colors.greenDeep, paddingVertical: 10, paddingHorizontal: 10, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  logo: { width: 52, height: 52 },
+  brand: { flex: 1, textAlign: 'left', color: colors.paper, fontSize: 18, fontWeight: '700', letterSpacing: 0.6 },
   doc: { textAlign: 'center', color: colors.greenDeep, letterSpacing: 1.6, fontSize: 12, fontWeight: '700', marginTop: 12 },
   docAlone: { marginBottom: 12 },
   ref: { textAlign: 'center', color: colors.ink, fontSize: 22, fontWeight: '700', marginTop: 4, marginBottom: 12 },

@@ -10,7 +10,7 @@ function stateOf(item) {
   if (item.closed) return 'Closed RR';
   if (item.status === 'submitted' && item.started) return 'Active RR';
   if (item.status === 'submitted') return 'Waiting';
-  return 'Needs set no';
+  return 'Details pending';
 }
 
 export default function ReceiptsScreen({ navigation }) {
@@ -119,8 +119,8 @@ export default function ReceiptsScreen({ navigation }) {
               <Text style={styles.subHead}>Vehicles</Text>
               {item.vehicles?.length ? (
                 <View style={styles.vehicleList}>
-                  {item.vehicles.map((v) => (
-                    <View key={`${v.sno}-${v.truckNo}`} style={styles.vehicleRow}>
+                  {item.vehicles.map((v, index) => (
+                    <View key={`${v.sno}-${v.truckNo}-${v.wagonNo}-${index}`} style={styles.vehicleRow}>
                       <View style={{ flex: 1 }}>
                         <Text style={styles.vehicleNo}>{v.sno}. {v.truckNo} <Text style={styles.muted}>· Trip {v.trip}</Text></Text>
                         <Text style={styles.muted}>Set {v.setNo} · Wagon {v.wagonNo || '—'}{v.deliveryTo ? ` · ${v.deliveryTo}` : ''}</Text>
@@ -146,7 +146,7 @@ export default function ReceiptsScreen({ navigation }) {
               <Text style={styles.actionText}>Download</Text>
             </Pressable>
           </View>
-          {user?.role === 'owner' && item.status === 'submitted' && !item.closed && !item.started ? (
+          {item.status === 'submitted' && !item.closed && !item.started ? (
             <Pressable style={styles.start} onPress={() => startReceipt(item.id)}>
               <Text style={styles.startText}>Start RR</Text>
             </Pressable>
@@ -156,7 +156,7 @@ export default function ReceiptsScreen({ navigation }) {
               <Text style={styles.closeText}>RR closed</Text>
             </Pressable>
           ) : null}
-          {user?.role === 'owner' && item.closed ? (
+          {item.closed ? (
             <Pressable style={styles.open} onPress={() => openReceipt(item.id)}>
               <Text style={styles.openText}>Reopen RR</Text>
             </Pressable>

@@ -1,4 +1,4 @@
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { loadSlip } from '../loadStatement';
 
 function Line() {
@@ -29,8 +29,13 @@ export default function LoadViewScreen({ route }) {
   return (
     <ScrollView contentContainerStyle={styles.page}>
       <View style={styles.slip}>
-        <Text style={styles.brand}>KSP</Text>
-        <Text style={styles.place}>Railway Goods Shed Erode</Text>
+        <View style={styles.logos}>
+          <Image source={require('../../assets/ksp-logo.png')} style={styles.logo} resizeMode="contain" />
+          <View style={styles.brandText}>
+            <Text style={styles.brand}>KSP GOODS SHED</Text>
+            <Text style={styles.place}>Railway Goods Shed Erode</Text>
+          </View>
+        </View>
         <Line />
         <View style={styles.meta}>
           <Text style={styles.metaText}>S.No {slip.sno}</Text>
@@ -40,17 +45,27 @@ export default function LoadViewScreen({ route }) {
         <Line />
         <Text style={styles.truck}>{slip.truckNo}</Text>
         <Row label="Trip :" value={slip.trip} />
-        <Row label="Bags :" value={slip.bags} />
+        <Row label={slip.multi ? 'Total Bags :' : 'Bags :'} value={slip.bags} />
         <Row label="Delivery to :" value={slip.deliveryTo} />
-        <Row label="Set No :" value={slip.setNo} />
+        {slip.multi ? null : <Row label="Set No :" value={slip.setNo} />}
         <Row label="Commodity :" value={slip.commodity} />
         <Row label="Party Name :" value={slip.partyName} />
         <Line />
         <Pair left={`RR No : ${slip.rrNo}`} right={`RR Date : ${slip.rrDate}`} />
         <Text style={styles.fnrText}>FNR : <Text style={styles.fnrValue}>{slip.fnr}</Text></Text>
         <Pair left={`From : ${slip.stationFrom}`} right={`To : ${slip.stationTo}`} />
-        <Pair left={`Total Bags : ${slip.totalBags}`} right={`Wagon : ${slip.wagonNo}`} />
-        <Row label="Balance Bags :" value={slip.balanceBags} />
+        {slip.multi ? slip.lines.map((line, index) => (
+          <View key={`${line.wagonNo}-${index}`} style={styles.part}>
+            <Pair left={`${index + 1}. Set ${line.setNo}`} right={`Bags : ${line.bags}`} />
+            <Pair left={`Wagon : ${line.wagonNo}`} right={`Total : ${line.totalBags}`} />
+            <Row label="Balance Bags :" value={line.balanceBags} />
+          </View>
+        )) : (
+          <>
+            <Pair left={`Total Bags : ${slip.totalBags}`} right={`Wagon : ${slip.wagonNo}`} />
+            <Row label="Balance Bags :" value={slip.balanceBags} />
+          </>
+        )}
         <View style={styles.auth}>
           <View style={styles.sign} />
           <Text style={styles.who}>KSP Authorised</Text>
@@ -63,9 +78,13 @@ export default function LoadViewScreen({ route }) {
 const styles = StyleSheet.create({
   page: { padding: 16, alignItems: 'center' },
   slip: { width: '100%', maxWidth: 320, backgroundColor: '#fff', borderWidth: 1, borderColor: '#111', paddingHorizontal: 12, paddingVertical: 14 },
-  brand: { textAlign: 'center', color: '#000', fontSize: 22, fontWeight: '800', letterSpacing: 2 },
-  place: { textAlign: 'center', color: '#000', fontSize: 13, fontWeight: '700', marginTop: 2 },
+  logos: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 2 },
+  logo: { width: 64, height: 64 },
+  brandText: { flex: 1 },
+  brand: { color: '#000', fontSize: 16, fontWeight: '800', letterSpacing: 0.6 },
+  place: { color: '#000', fontSize: 11, fontWeight: '700', marginTop: 2 },
   line: { borderTopWidth: 1, borderTopColor: '#000', marginVertical: 8 },
+  part: { borderTopWidth: 1, borderTopColor: '#000', borderStyle: 'dashed', marginTop: 6, paddingTop: 4 },
   meta: { flexDirection: 'row', alignItems: 'center' },
   metaText: { flex: 1, color: '#000', fontSize: 11, fontWeight: '700' },
   metaMid: { textAlign: 'center' },
@@ -78,7 +97,7 @@ const styles = StyleSheet.create({
   pairEnd: { textAlign: 'right' },
   fnrText: { color: '#000', fontSize: 12, fontWeight: '700', paddingVertical: 2 },
   fnrValue: { fontWeight: '800' },
-  auth: { marginTop: 18, alignItems: 'center' },
-  sign: { width: 160, borderTopWidth: 1, borderTopColor: '#000', marginBottom: 6 },
-  who: { color: '#000', fontSize: 13, fontWeight: '800' },
+  auth: { marginTop: 8, alignItems: 'flex-end' },
+  sign: { width: 140, height: 56, borderBottomWidth: 1, borderBottomColor: '#000', marginBottom: 6 },
+  who: { width: 140, textAlign: 'center', color: '#000', fontSize: 13, fontWeight: '800' },
 });

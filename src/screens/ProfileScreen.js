@@ -73,16 +73,18 @@ export default function ProfileScreen({ navigation }) {
         <Text style={styles.role}>{user.role === 'owner' ? 'Admin' : 'Manager'}</Text>
         {user.username ? <Text style={styles.meta}>{user.username}</Text> : null}
       </View>
-      {user.role === 'owner' ? (
+      {(
         <View style={styles.form}>
           <Text style={styles.formTitle}>Masters</Text>
           <Pressable onPress={() => navigation.navigate('Parties')}><Text style={styles.menu}>Parties and units</Text></Pressable>
           <Pressable onPress={() => navigation.navigate('RrMaster')}><Text style={styles.menu}>RR Master</Text></Pressable>
           <Pressable onPress={() => navigation.navigate('UploadedPdfs')}><Text style={styles.menu}>Uploaded PDFs</Text></Pressable>
-          <Pressable onPress={() => navigation.navigate('Managers')}><Text style={styles.menu}>Managers</Text></Pressable>
+          {user.role === 'owner' ? (
+            <Pressable onPress={() => navigation.navigate('Managers')}><Text style={styles.menu}>Managers</Text></Pressable>
+          ) : null}
           <Pressable onPress={() => navigation.navigate('Audit')}><Text style={styles.menu}>Audit log</Text></Pressable>
         </View>
-      ) : null}
+      )}
       <PasswordChange />
       <Pressable style={styles.button} onPress={logout}>
         <Text style={styles.buttonText}>Log out</Text>

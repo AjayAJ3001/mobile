@@ -2,7 +2,7 @@
  * Installs and opens the KSP Goods Shed app over USB.
  * Same flow as KSP Transport: a real installed app, not Expo Go.
  */
-const { execSync, spawnSync } = require('child_process');
+const { execSync, spawn, spawnSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 
@@ -116,9 +116,64 @@ function launch() {
   run(`adb shell am start -n ${PACKAGE}/${ACTIVITY}`);
 }
 
-function main() {
+async function metroRunning() {
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 2000);
+    const res = await fetch('http://127.0.0.1:8081/status', { signal: controller.signal });
+    clearTimeout(timer);
+    return (await res.text()).includes('packager-status:running');
+  } catch {
+    return false;
+  }
+}
+
+async function waitForMetro(seconds) {
+  for (let i = 0; i < seconds * 2; i += 1) {
+    if (await metroRunning()) return true;
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+  return false;
+}
+
+/** Ask Metro to build the bundle once, so the phone gets the latest code without waiting. */
+async function warmBundle() {
+  try {
+    await fetch('http://127.0.0.1:8081/index.bundle?platform=android&dev=true&minify=false');
+  } catch {
+    // The phone will request it anyway.
+  }
+}
+
+function restartApp() {
+  console.log('Opening KSP Goods Shed on the phone with the latest code...');
+  spawnSync('adb', ['shell', 'am', 'force-stop', PACKAGE], { encoding: 'utf8' });
+  launch();
+}
+
+async function backendRunning() {
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 2000);
+    const res = await fetch('http://127.0.0.1:4000/api/health', { signal: controller.signal });
+    clearTimeout(timer);
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+async function main() {
   requireDevice();
   reversePorts();
+
+  if (!(await backendRunning())) {
+    console.warn('');
+    console.warn('WARNING: The backend is not running on port 4000.');
+    console.warn('The app cannot log in or load data without it.');
+    console.warn('Open another terminal and run:  cd backend  then  npm run dev');
+    console.warn('');
+  }
 
   let apk = findApk();
   const installed = isInstalled();
@@ -137,19 +192,42 @@ function main() {
     console.log('KSP Goods Shed is already installed. Use npm run android:rebuild to reinstall.');
   }
 
-  if (!skipLaunch) launch();
-
   console.log('If the Wi-Fi address changes, edit CURRENT_WIFI_IP in mobile/src/api.js.');
 
-  if (startMetro) {
-    console.log('Starting the app server. Keep this terminal open.');
-    const expoBin = path.join(ROOT, 'node_modules', 'expo', 'bin', 'cli');
-    const child = spawnSync(process.execPath, [expoBin, 'start', '--localhost'], {
-      cwd: ROOT,
-      stdio: 'inherit',
-    });
-    process.exit(child.status || 0);
+  if (!startMetro) {
+    if (!skipLaunch) launch();
+    return;
   }
+
+  // The app must open only after Metro is ready. If it opens first, it silently
+  // falls back to the old code built into the APK.
+  if (await metroRunning()) {
+    console.log('App server (Metro) is already running in another terminal. Using it.');
+    await warmBundle();
+    if (!skipLaunch) restartApp();
+    return;
+  }
+
+  console.log('Starting the app server. Keep this terminal open.');
+  const expoBin = path.join(ROOT, 'node_modules', 'expo', 'bin', 'cli');
+  const child = spawn(process.execPath, [expoBin, 'start', '--localhost'], {
+    cwd: ROOT,
+    stdio: 'inherit',
+  });
+  child.on('exit', (code) => process.exit(code || 0));
+  for (const signal of ['SIGINT', 'SIGTERM']) {
+    process.on(signal, () => child.kill(signal));
+  }
+
+  if (!(await waitForMetro(120))) {
+    console.error('App server did not start within 2 minutes. Check the messages above.');
+    return;
+  }
+  await warmBundle();
+  if (!skipLaunch) restartApp();
 }
 
-main();
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

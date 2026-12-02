@@ -3,7 +3,7 @@ import * as Sharing from 'expo-sharing';
 import { APP_NAME } from './brand';
 import { LANDSCAPE, pdfFromHtml, printHtml } from './printPage';
 import { escapeHtml } from './statementHtml';
-import { TRAIN_LOGO } from './trainLogo';
+import { brandHeader } from './printBrand';
 
 function show(value) {
   return escapeHtml(value === 0 || value ? value : '—');
@@ -51,6 +51,17 @@ export const REPORT_WIDTHS = {
   'S.no': 56,
 };
 
+function totalsHtml(summary) {
+  if (!summary) return '';
+  const cells = [
+    ['Total trucks', summary.totalTrucks],
+    ['Bags taken', summary.bagsTaken],
+    ['Total RR bags', summary.rrBags],
+    ['Balance bags', summary.balanceBags],
+  ].map(([label, value]) => `<td><span class="tk">${escapeHtml(label)}</span><span class="tv">${show(value)}</span></td>`).join('');
+  return `<table class="totals"><tr><th>TOTAL</th>${cells}</tr></table>`;
+}
+
 export function reportHtml(report) {
   const columns = reportColumns();
   const head = columns.map(([label]) => `<th>${escapeHtml(label)}</th>`).join('');
@@ -78,21 +89,24 @@ export function reportHtml(report) {
     table.grid th { background: #0B1B33; color: #fff; font-size: 8px; letter-spacing: 0.02em; text-transform: uppercase; }
     table.grid tr { page-break-inside: avoid; }
     table.grid thead { display: table-header-group; }
+    .totals { width: 100%; border-collapse: collapse; margin-top: 12px; page-break-inside: avoid; }
+    .totals th { background: #0B1B33; color: #fff; padding: 8px 10px; font-size: 12px; letter-spacing: 0.1em; width: 90px; }
+    .totals td { border: 1px solid #d5e1ec; padding: 6px 10px; }
+    .tk { display: block; font-size: 10px; color: #5d6d7e; font-weight: 700; text-transform: uppercase; }
+    .tv { display: block; font-size: 16px; font-weight: 800; color: #0B1B33; margin-top: 2px; }
+    .auth { margin-top: 28px; display: flex; justify-content: flex-end; page-break-inside: avoid; }
+    .auth-box { width: 62mm; text-align: center; }
+    .sign { height: 22mm; border-bottom: 1px solid #122033; margin-bottom: 6px; }
+    .who { font-size: 13px; font-weight: 800; letter-spacing: 0.06em; color: #0B1B33; }
   </style>
 </head>
 <body>
-  <table class="letter">
-    <tr>
-      <td style="width:52px;"><img class="logo" src="${TRAIN_LOGO}" alt="KSP Goods Shed" /></td>
-      <td>
-        <div class="name">${escapeHtml(APP_NAME)}</div>
-        <div class="sub">RAILWAY GOODS OFFICE</div>
-      </td>
-    </tr>
-  </table>
+  ${brandHeader('wide')}
   <div class="rule"></div>
   <div class="doc">REPORT</div>
   <table class="grid"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>
+  ${totalsHtml(report.summary)}
+  <div class="auth"><div class="auth-box"><div class="sign"></div><div class="who">KSP Authorised</div></div></div>
 </body>
 </html>`;
 }

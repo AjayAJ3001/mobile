@@ -2,9 +2,26 @@ function text(value) {
   return value === 0 || value ? String(value) : '—';
 }
 
+function wagonOf(truck, line) {
+  const set = (truck.sets || []).find((item) => String(item.setNo) === String(line?.setNo));
+  return (set?.wagons || []).find((item) => Number(item.id) === Number(line?.wagonId)) || null;
+}
+
+/** Load slip data. `lines` has one entry per set/wagon the truck took bags from. */
 export function loadSlip(truck) {
-  const selected = (truck.sets || []).find((set) => String(set.setNo) === String(truck.load?.setNo));
-  const wagon = (selected?.wagons || []).find((item) => item.id === truck.load?.wagonId) || null;
+  const saved = truck.load?.lines?.length ? truck.load.lines : (truck.load ? [truck.load] : []);
+  const lines = saved.map((line) => {
+    const wagon = wagonOf(truck, line);
+    return {
+      setNo: text(line.setNo),
+      wagonNo: text(line.wagonNo),
+      bags: text(line.bags),
+      totalBags: text(wagon?.articleCount),
+      // Balance after this truck; older data without it falls back to the wagon's current balance.
+      balanceBags: text(line.balanceAfter ?? wagon?.balanceBags),
+    };
+  });
+  const first = lines[0] || {};
   return {
     sno: text(truck.sno),
     trip: text(truck.trip ? `Trip ${truck.trip}` : 'Trip 1'),
@@ -20,8 +37,10 @@ export function loadSlip(truck) {
     fnr: text(truck.fnr),
     stationFrom: text(truck.stationFrom),
     stationTo: text(truck.stationTo),
-    totalBags: text(wagon?.articleCount),
-    wagonNo: text(truck.load?.wagonNo),
-    balanceBags: text(wagon?.balanceBags),
+    lines,
+    multi: lines.length > 1,
+    totalBags: first.totalBags || '—',
+    wagonNo: first.wagonNo || '—',
+    balanceBags: first.balanceBags || '—',
   };
 }

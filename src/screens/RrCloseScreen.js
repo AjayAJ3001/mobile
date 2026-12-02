@@ -92,8 +92,8 @@ export default function RrCloseScreen({ route, navigation }) {
           ['Total bags taken', report.totalBagsTaken],
           ['Trucks taken', report.trucksTaken],
         ]} />
-        {report.trucks.map((truck) => (
-          <Text key={`${truck.sno}-${truck.truckNo}`} style={styles.row}>
+        {report.trucks.map((truck, index) => (
+          <Text key={`${truck.sno}-${truck.truckNo}-${truck.wagonNo || ''}-${index}`} style={styles.row}>
             {truck.sno}. {truck.truckNo} · Set {truck.setNo} · {truck.bags} bags
           </Text>
         ))}
@@ -103,7 +103,7 @@ export default function RrCloseScreen({ route, navigation }) {
           <Pressable style={styles.action} onPress={() => run(shareClose)}><Text style={styles.actionText}>Share</Text></Pressable>
           <Pressable style={styles.action} onPress={() => run(downloadClose)}><Text style={styles.actionText}>Download</Text></Pressable>
         </View>
-        {user?.role === 'owner' ? (
+        {user ? (
           <Pressable style={styles.reopen} onPress={() => {
             setError('');
             api(`/api/receipts/${route.params.id}/open`, { method: 'POST' })

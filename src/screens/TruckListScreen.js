@@ -4,16 +4,38 @@ import { useFocusEffect } from '@react-navigation/native';
 import { api } from '../api';
 import { calcTruckTrip } from '../truckTrip';
 import { colors } from '../theme';
+import { downloadTruck, printTruck, shareTruck } from '../truckFile';
+import { confirmDeleteTruck } from '../deleteTruck';
 
 export default function TruckListScreen({ navigation }) {
   const [trucks, setTrucks] = useState([]);
   const [error, setError] = useState('');
 
-  useFocusEffect(useCallback(() => {
+  async function run(action, truck) {
+    setError('');
+    try {
+      await action(truck);
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  const reload = useCallback(() => {
     api('/api/trucks')
       .then((data) => setTrucks(data.trucks || []))
       .catch((err) => setError(err.message));
-  }, []));
+  }, []);
+
+  useFocusEffect(reload);
+
+  async function remove(truck) {
+    setError('');
+    try {
+      if (await confirmDeleteTruck(truck)) reload();
+    } catch (err) {
+      setError(err.message);
+    }
+  }
 
   return (
     <ScrollView contentContainerStyle={styles.page}>
@@ -22,7 +44,8 @@ export default function TruckListScreen({ navigation }) {
         const trip = calcTruckTrip(rawTruck, trucks);
         const truck = { ...rawTruck, trip };
         return (
-          <View key={truck.id} style={styles.entry}>
+          <View key={truck.id} style={styles.card}>
+          <View style={styles.entry}>
             <Pressable style={styles.entryBody} onPress={() => navigation.navigate('Truck', { truck })}>
               <View style={styles.entryTop}>
                 <Text style={styles.sno}>S.no: {truck.sno} · Trip {trip}</Text>
@@ -44,6 +67,23 @@ export default function TruckListScreen({ navigation }) {
               </Pressable>
             </View>
           </View>
+          <View style={styles.fileRow}>
+            <Pressable style={styles.fileButton} onPress={() => run(printTruck, truck)}>
+              <Text style={styles.fileButtonText}>Print</Text>
+            </Pressable>
+            <Pressable style={styles.fileButton} onPress={() => run(shareTruck, truck)}>
+              <Text style={styles.fileButtonText}>Share</Text>
+            </Pressable>
+            <Pressable style={styles.fileButton} onPress={() => run(downloadTruck, truck)}>
+              <Text style={styles.fileButtonText}>Download</Text>
+            </Pressable>
+            {!truck.closed ? (
+              <Pressable style={[styles.fileButton, styles.deleteButton]} onPress={() => remove(truck)}>
+                <Text style={[styles.fileButtonText, styles.deleteText]}>Delete</Text>
+              </Pressable>
+            ) : null}
+          </View>
+          </View>
         );
       })}
       {!trucks.length && !error ? <Text style={styles.empty}>No truck saved yet</Text> : null}
@@ -53,7 +93,13 @@ export default function TruckListScreen({ navigation }) {
 
 const styles = StyleSheet.create({
   page: { padding: 18, gap: 12 },
-  entry: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.panel, borderRadius: 16, padding: 14, borderWidth: 1, borderColor: colors.line, gap: 10 },
+  card: { backgroundColor: colors.panel, borderRadius: 16, padding: 14, borderWidth: 1, borderColor: colors.line, gap: 10 },
+  entry: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  fileRow: { flexDirection: 'row', gap: 8 },
+  fileButton: { flex: 1, backgroundColor: colors.green, borderRadius: 10, paddingVertical: 9, alignItems: 'center' },
+  deleteButton: { backgroundColor: colors.danger },
+  deleteText: { color: '#fff' },
+  fileButtonText: { color: colors.onYellow, fontWeight: '800', fontSize: 13 },
   entryBody: { flex: 1, gap: 4 },
   entryTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
   sno: { fontWeight: '700', color: colors.ink },

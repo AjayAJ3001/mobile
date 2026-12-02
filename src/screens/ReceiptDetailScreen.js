@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
-import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { FlatList, Keyboard, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { api, formatWhen } from '../api';
 import { expandedPartyName, partyChoices } from '../partyName';
@@ -7,6 +7,15 @@ import { downloadReceipt, printReceipt, shareReceipt } from '../receiptFile';
 import StatementHeader, { StatementFields } from '../StatementHeader';
 import { colors } from '../theme';
 import { useAuth } from '../auth';
+
+/** A set no is complete when no other set no could start with it (2–9, 10–18). "1" may still become 10–18. */
+function finishedSet(value) {
+  const text = String(value || '').trim();
+  if (!/^\d{1,2}$/.test(text)) return false;
+  const number = Number(text);
+  if (number < 1 || number > 18) return false;
+  return text !== '1';
+}
 
 function groupsFor(wagons) {
   const grouped = new Map();
@@ -27,6 +36,35 @@ export default function ReceiptDetailScreen({ route, navigation }) {
   const [parties, setParties] = useState([]);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const listRef = useRef(null);
+  const setRefs = useRef({});
+  const jumpTimer = useRef(null);
+
+  useEffect(() => () => {
+    if (jumpTimer.current) clearTimeout(jumpTimer.current);
+  }, []);
+
+  function focusSet(index) {
+    const wagons = receipt?.wagons || [];
+    if (index >= wagons.length) {
+      Keyboard.dismiss();
+      return;
+    }
+    listRef.current?.scrollToIndex({ index, viewPosition: 0.35, animated: true });
+    setTimeout(() => setRefs.current[wagons[index].id]?.focus(), 180);
+  }
+
+  function queueNextSet(index, value) {
+    if (jumpTimer.current) clearTimeout(jumpTimer.current);
+    const text = String(value || '').trim();
+    if (!text) return;
+    if (text === '1') {
+      // Wait briefly: the user may be typing 10–18.
+      jumpTimer.current = setTimeout(() => focusSet(index + 1), 650);
+      return;
+    }
+    if (finishedSet(text)) focusSet(index + 1);
+  }
 
   useEffect(() => {
     api('/api/parties').then((data) => setParties(data.parties || [])).catch(() => {});
@@ -46,7 +84,7 @@ export default function ReceiptDetailScreen({ route, navigation }) {
   }
 
   const saved = receipt.status === 'submitted';
-  const canEdit = user.role === 'owner' || user.id === receipt.uploadedBy.id;
+  const canEdit = true; // admin and managers can both enter RR details
 
   async function save() {
     setBusy(true);
@@ -79,6 +117,11 @@ export default function ReceiptDetailScreen({ route, navigation }) {
 
   return (
     <FlatList
+      ref={listRef}
+      keyboardShouldPersistTaps="handled"
+      onScrollToIndexFailed={(info) => {
+        listRef.current?.scrollToOffset({ offset: Math.max(0, info.averageItemLength * info.index), animated: true });
+      }}
       data={saved ? groupsFor(receipt.wagons) : receipt.wagons}
       keyExtractor={(item) => saved ? `set-${item.setNo}` : String(item.id)}
       contentContainerStyle={styles.page}
@@ -97,6 +140,33 @@ export default function ReceiptDetailScreen({ route, navigation }) {
             ...(saved ? [['Party name', receipt.partyName]] : []),
           ]} />
           <Text style={styles.muted}>Uploaded {formatWhen(receipt.uploadedAt)} by {receipt.uploadedBy.name}</Text>
+          {!saved ? (
+            <Text style={styles.pendingNote}>
+              {route.params.justUploaded ? 'RR saved. ' : ''}Party name and set no are pending. Enter them now, or come back later from the RR register.
+            </Text>
+          ) : null}
+          {!saved && canEdit ? (
+            <>
+              <Text style={styles.label}>Party name</Text>
+              <TextInput
+                style={styles.input}
+                value={partyName}
+                placeholder="Enter party name"
+                returnKeyType="next"
+                blurOnSubmit={false}
+                onSubmitEditing={() => {
+                  setPartyName((current) => expandedPartyName(parties, current, current));
+                  focusSet(0);
+                }}
+                onChangeText={(value) => setPartyName(expandedPartyName(parties, value, partyName))}
+              />
+              {partyChoices(parties, partyName).map((party) => (
+                <Pressable key={party.id} style={styles.suggestion} onPress={() => { setPartyName(party.name); focusSet(0); }}>
+                  <Text style={styles.suggestionText}>{party.name}</Text>
+                </Pressable>
+              ))}
+            </>
+          ) : null}
           {saved && (
             <>
               <View style={styles.actions}>
@@ -109,7 +179,7 @@ export default function ReceiptDetailScreen({ route, navigation }) {
                   <Text style={styles.closeText}>RR closed</Text>
                 </Pressable>
               ) : null}
-              {user?.role === 'owner' && receipt.closed ? (
+              {receipt.closed ? (
                 <Pressable style={styles.reopen} onPress={() => {
                   setError('');
                   api(`/api/receipts/${receipt.id}/open`, { method: 'POST' })
@@ -126,7 +196,7 @@ export default function ReceiptDetailScreen({ route, navigation }) {
           )}
         </View>
       )}
-      renderItem={({ item }) => saved ? (
+      renderItem={({ item, index }) => saved ? (
         <View style={styles.setCard}>
           <Text style={styles.shed}>Set no: {item.setNo}</Text>
           <Text style={styles.row}><Text style={styles.rowLabel}>Total bags: </Text>{(receipt.sets || []).find((set) => String(set.setNo) === String(item.setNo))?.totalBags ?? item.wagons.reduce((sum, wagon) => sum + Number(wagon.articleCount || 0), 0)}</Text>
@@ -145,13 +215,22 @@ export default function ReceiptDetailScreen({ route, navigation }) {
           <Text style={styles.wagonNo}>Wagon no  {item.wagonNo}</Text>
           <Text style={styles.muted}>{item.owningRly} · {item.wagonType} · {item.articleCount} bags</Text>
           <TextInput
+            ref={(node) => { setRefs.current[item.id] = node; }}
             style={styles.input}
-            value={item.shedNo}
+            value={item.shedNo || ''}
             placeholder="Set no"
-            onChangeText={(value) => setReceipt((current) => ({
-              ...current,
-              wagons: current.wagons.map((wagon) => wagon.id === item.id ? { ...wagon, shedNo: value } : wagon),
-            }))}
+            keyboardType="number-pad"
+            editable={canEdit}
+            returnKeyType={index === receipt.wagons.length - 1 ? 'done' : 'next'}
+            blurOnSubmit={index === receipt.wagons.length - 1}
+            onSubmitEditing={() => focusSet(index + 1)}
+            onChangeText={(value) => {
+              setReceipt((current) => ({
+                ...current,
+                wagons: current.wagons.map((wagon) => wagon.id === item.id ? { ...wagon, shedNo: value } : wagon),
+              }));
+              queueNextSet(index, value);
+            }}
           />
         </View>
       )}
@@ -161,19 +240,11 @@ export default function ReceiptDetailScreen({ route, navigation }) {
         </Pressable>
       ) : canEdit ? (
         <View style={{ gap: 10, marginTop: 8 }}>
-          <Text style={styles.label}>Party name</Text>
-          <TextInput
-            style={styles.input}
-            value={partyName}
-            onChangeText={(value) => setPartyName(expandedPartyName(parties, value, partyName))}
-          />
-          {partyChoices(parties, partyName).map((party) => (
-            <Pressable key={party.id} style={styles.suggestion} onPress={() => setPartyName(party.name)}>
-              <Text style={styles.suggestionText}>{party.name}</Text>
-            </Pressable>
-          ))}
           <Pressable style={styles.primary} disabled={busy} onPress={save}>
             <Text style={styles.primaryText}>{busy ? 'Saving…' : 'Submit'}</Text>
+          </Pressable>
+          <Pressable style={styles.dashboard} disabled={busy} onPress={() => navigation.navigate('Dashboard')}>
+            <Text style={styles.dashboardText}>Enter details later</Text>
           </Pressable>
         </View>
       ) : null}
@@ -189,6 +260,7 @@ const styles = StyleSheet.create({
   row: { color: colors.ink },
   rowLabel: { fontWeight: '700' },
   label: { fontWeight: '700', marginTop: 8 },
+  pendingNote: { backgroundColor: colors.toneAmber.bg, borderColor: colors.toneAmber.line, borderWidth: 1, color: colors.toneAmber.ink, fontWeight: '700', borderRadius: 12, padding: 10 },
   muted: { color: colors.muted },
   input: { backgroundColor: '#fff', borderWidth: 1, borderColor: colors.line, borderRadius: 12, padding: 12 },
   suggestion: { backgroundColor: '#fff', borderWidth: 1, borderColor: colors.line, borderRadius: 12, padding: 12 },
