@@ -11,6 +11,7 @@ import { DashIcon, DocIcon, LoadIcon, TruckIcon, UploadIcon, UserIcon } from './
 import DashboardScreen from './src/screens/DashboardScreen';
 import LoadScreen from './src/screens/LoadScreen';
 import LoadViewScreen from './src/screens/LoadViewScreen';
+import TruckViewScreen from './src/screens/TruckViewScreen';
 import ClosedLoadScreen from './src/screens/ClosedLoadScreen';
 import ClosedLoadViewScreen from './src/screens/ClosedLoadViewScreen';
 import LoadsScreen from './src/screens/LoadsScreen';
@@ -134,6 +135,7 @@ export default function App() {
                   ) : null}
                   <Stack.Screen name="Load" component={LoadScreen} options={({ route }) => ({ title: route.params.truck.truckNo })} />
                   <Stack.Screen name="LoadView" component={LoadViewScreen} options={{ title: 'View' }} />
+                  <Stack.Screen name="TruckView" component={TruckViewScreen} options={{ title: 'View' }} />
                   <Stack.Screen name="TruckList" component={TruckListScreen} options={{ title: 'Truck details' }} />
                   <Stack.Screen name="Truck" component={TruckDetailScreen} options={({ route }) => ({ title: route.params.truck.truckNo })} />
                   <Stack.Screen name="Receipt" component={ReceiptDetailScreen} options={{ title: 'RR' }} />

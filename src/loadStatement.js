@@ -1,3 +1,5 @@
+import { lineSets, loadSetsLabel } from './sharedSets';
+
 function text(value) {
   return value === 0 || value ? String(value) : '—';
 }
@@ -13,7 +15,9 @@ export function loadSlip(truck) {
   const lines = saved.map((line) => {
     const wagon = wagonOf(truck, line);
     return {
-      setNo: text(line.setNo),
+      // Shared wagon -> "1,2"
+      setNo: text(lineSets(truck.sets, line).label || line.setNo),
+      shared: lineSets(truck.sets, line).shared,
       wagonNo: text(line.wagonNo),
       bags: text(line.bags),
       totalBags: text(wagon?.articleCount),
@@ -29,7 +33,7 @@ export function loadSlip(truck) {
     truckNo: text(truck.truckNo),
     bags: text(truck.load?.bags),
     deliveryTo: text(truck.deliveryTo),
-    setNo: text(truck.load?.setNo),
+    setNo: text(loadSetsLabel(truck.sets, saved) || truck.load?.setNo),
     commodity: text(truck.commodity),
     partyName: text(truck.partyName),
     rrNo: text(truck.rrNo),

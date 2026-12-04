@@ -3,21 +3,12 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { api } from '../api';
 import { calcTruckTrip } from '../truckTrip';
+import { tripTone } from '../tripColors';
+import { cached, remember } from '../screenCache';
+import { bagTotals, lineSets, loadSetsLabel, SHARED_COLOR } from '../sharedSets';
 import { colors } from '../theme';
 
 /** Light colour for each repeat trip of the same truck (trip 1 stays dark green). */
-const TRIP_TONES = [
-  { bg: '#BAE6FD', line: '#38BDF8', ink: '#0C4A6E' }, // Trip 2: light blue
-  { bg: '#FED7AA', line: '#FB923C', ink: '#7C2D12' }, // Trip 3: light orange
-  { bg: '#E9D5FF', line: '#C084FC', ink: '#581C87' }, // Trip 4: light purple
-  { bg: '#FBCFE8', line: '#F472B6', ink: '#831843' }, // Trip 5: light pink
-  { bg: '#FEF08A', line: '#FACC15', ink: '#713F12' }, // Trip 6: light yellow
-];
-
-function tripTone(trip) {
-  return TRIP_TONES[(trip - 2) % TRIP_TONES.length];
-}
-
 function Field({ label, value }) {
   return (
     <View style={styles.pairItem}>
@@ -28,15 +19,19 @@ function Field({ label, value }) {
 }
 
 export default function LoadsScreen({ navigation }) {
-  const [sources, setSources] = useState([]);
-  const [trucks, setTrucks] = useState([]);
-  const [closed, setClosed] = useState([]);
+  // Start from the last list (instant), then refresh from the server.
+  const last = cached('loads');
+  const [sources, setSources] = useState(last?.sources || []);
+  const [trucks, setTrucks] = useState(last?.trucks || []);
+  const [closed, setClosed] = useState(last?.closed || []);
   const [openId, setOpenId] = useState(null);
   const [error, setError] = useState('');
 
   useFocusEffect(useCallback(() => {
     api('/api/loads')
       .then((data) => {
+        remember('loads', data);
+        setError('');
         setSources(data.sources || []);
         setTrucks(data.trucks || []);
         setClosed(data.closed || []);
@@ -49,8 +44,10 @@ export default function LoadsScreen({ navigation }) {
   const loadedTrucks = openedTrucks.filter((truck) => truck.load?.bags != null);
   const totalBagsTaken = loadedTrucks.reduce((sum, t) => sum + (Number(t.load.bags) || 0), 0);
   const openedSets = openedTrucks[0]?.sets || [];
-  const totalBags = openedSets.reduce((sum, s) => sum + (Number(s.totalBags) || 0), 0);
-  const balanceBags = openedSets.length ? openedSets.reduce((sum, s) => sum + (Number(s.balanceBags) || 0), 0) : null;
+  // Each wagon counted once (a shared wagon is listed under each of its sets).
+  const totals = bagTotals(openedSets);
+  const totalBags = totals.totalBags;
+  const balanceBags = openedSets.length ? totals.balanceBags : null;
 
   return (
     <ScrollView contentContainerStyle={styles.page}>
@@ -103,20 +100,26 @@ export default function LoadsScreen({ navigation }) {
             const trip = calcTruckTrip(rawTruck, openedTrucks);
             const truck = { ...rawTruck, trip };
             const filled = Boolean(truck.load);
-            const tone = filled && trip > 1 ? tripTone(trip) : null;
-            const textStyle = filled && (tone ? { color: tone.ink } : styles.filledText);
+            // Each trip has its own colour (same as Truck details), shown once the load is entered.
+            const tone = filled ? tripTone(trip) : null;
+            const textStyle = tone ? { color: tone.ink } : null;
             return (
-              <Pressable key={truck.id} style={[styles.entry, filled && (tone ? { backgroundColor: tone.bg, borderColor: tone.line } : styles.filled)]} onPress={() => navigation.navigate('Load', { truck })}>
+              <Pressable key={truck.id} style={[styles.entry, tone && { backgroundColor: tone.bg, borderColor: tone.line }]} onPress={() => navigation.navigate('Load', { truck })}>
                 <View style={styles.entryBody}>
                   <Text style={[styles.sno, textStyle]}>S.no: {truck.sno} · Trip {trip}</Text>
                   <Text style={[styles.truckNo, textStyle]}>{truck.truckNo}</Text>
                   <Text style={[styles.route, textStyle]}>
                     {filled
-                      ? `Bags ${truck.load.bags} · Set ${truck.load.setNo} · Wagon ${truck.load.wagonNo || '—'} · ${truck.deliveryTo || '—'}`
+                      ? `Bags ${truck.load.bags} · Set ${loadSetsLabel(truck.sets, truck.load.lines) || truck.load.setNo} · Wagon ${truck.load.wagonNo || '—'} · ${truck.deliveryTo || '—'}`
                       : `Bags — · Set — · Wagon — · ${truck.deliveryTo || '—'}`}
                   </Text>
+                  {filled && (truck.load.lines || []).some((line) => lineSets(truck.sets, line).shared) ? (
+                    <Text style={styles.sharedChip}>
+                      Shared wagon · Set {(truck.load.lines || []).filter((line) => lineSets(truck.sets, line).shared).map((line) => lineSets(truck.sets, line).label).filter((v, i, a) => a.indexOf(v) === i).join(', ')}
+                    </Text>
+                  ) : null}
                 </View>
-                <View style={[styles.chevronRight, filled && (tone ? { borderColor: tone.ink } : styles.filledChevron)]} />
+                <View style={[styles.chevronRight, tone && { borderColor: tone.ink }]} />
               </Pressable>
             );
           })}
@@ -143,6 +146,7 @@ export default function LoadsScreen({ navigation }) {
 }
 
 const styles = StyleSheet.create({
+  sharedChip: { alignSelf: 'flex-start', backgroundColor: SHARED_COLOR.badge, color: '#fff', fontWeight: '800', fontSize: 11, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2, overflow: 'hidden', marginTop: 4 },
   page: { padding: 18, gap: 12 },
   parallel: { flexDirection: 'row', gap: 10 },
   rrPick: { flex: 1, backgroundColor: colors.panel, borderRadius: 16, padding: 12, borderWidth: 1, borderColor: colors.line, gap: 4 },

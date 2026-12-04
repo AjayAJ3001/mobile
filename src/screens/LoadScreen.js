@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import KeyboardScreen from '../KeyboardScreen';
+import { lineSets, SHARED_COLOR } from '../sharedSets';
 import { confirmDeleteTruck } from '../deleteTruck';
-import { api } from '../api';
+import { api, apiOr } from '../api';
 import { downloadLoad, printLoad, shareLoad } from '../loadFile';
 import { colors } from '../theme';
 
@@ -210,12 +212,15 @@ function LoadLine({ line, index, count, choices, otherLines, savedBags, onChange
               <Pressable
                 key={item.id}
                 disabled={used}
-                style={[styles.menuItem, on && styles.optionOn, used && styles.disabled]}
+                style={[styles.menuItem, item.shared && styles.sharedOption, on && styles.optionOn, used && styles.disabled]}
                 onPress={() => pickWagon(item.id)}
               >
                 <Text style={on ? styles.optionOnText : styles.optionText}>
                   {item.wagonNo} · {avail} left{used ? ' · already on another line' : ''}
                 </Text>
+                {item.shared ? (
+                  <Text style={styles.sharedNote}>Shared · Set {(item.setNos || []).join(' + ')} · one balance</Text>
+                ) : null}
               </Pressable>
             );
           })}
@@ -225,6 +230,9 @@ function LoadLine({ line, index, count, choices, otherLines, savedBags, onChange
 
       {wagon ? (
         <View style={styles.balanceCard}>
+          {wagon.shared ? (
+            <Text style={styles.sharedNote}>Shared wagon · Set {(wagon.setNos || []).join(' + ')} take from the same {wagon.articleCount} bags</Text>
+          ) : null}
           <View style={styles.balanceCardRow}>
             <Text style={styles.balanceCardLabel}>Wagon {wagon.wagonNo}</Text>
             <Text style={styles.balanceCardValue}>Total {wagon.articleCount} · Available {wagonAvail}</Text>
@@ -272,9 +280,9 @@ export default function LoadScreen({ route, navigation }) {
     setError('');
   }, [route.params.truck]);
 
-  // Delivery units for the edit form.
+  // Delivery units for the edit form (small parties list, not every truck).
   useEffect(() => {
-    api('/api/trucks')
+    apiOr('/api/party-units', '/api/trucks')
       .then((data) => {
         const allParties = data.parties || [];
         const party = matchParty(allParties, truck.partyName) || allParties.find((p) => p.id === truck.partyId);
@@ -310,9 +318,10 @@ export default function LoadScreen({ route, navigation }) {
 
   // Latest load and set/wagon balances (other phones may have taken bags meanwhile).
   function refreshBalances() {
-    return api('/api/loads')
+    // Only this truck and its RR's balances; older servers fall back to the full list.
+    return apiOr(`/api/loads/${truck.id}`, '/api/loads')
       .then((data) => {
-        const fresh = (data.trucks || []).find((t) => t.id === truck.id);
+        const fresh = data.truck || (data.trucks || []).find((t) => t.id === truck.id);
         if (fresh) {
           setTruck((prev) => ({
             ...prev,
@@ -545,148 +554,159 @@ export default function LoadScreen({ route, navigation }) {
   );
 
   return (
-    <ScrollView contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
-      {error ? <Text style={styles.error}>{error}</Text> : null}
-      <View style={styles.card}>
-        {isEditing ? (
-          <>
-            <View style={styles.editHeader}>
-              <Text style={styles.editTitle}>Edit Load Entry</Text>
-              <Text style={styles.editSub}>S.no: {truck.sno} · Trip {truck.trip || 1}</Text>
-            </View>
-
-            <View style={styles.rrBlock}>
-              <View style={styles.pair}>
-                <Field label="RR No" value={truck.rrNo} />
-                <Field label="RR Date" value={truck.rrDate} />
+    <KeyboardScreen>
+      <ScrollView contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
+        {error ? <Text style={styles.error}>{error}</Text> : null}
+        <View style={styles.card}>
+          {isEditing ? (
+            <>
+              <View style={styles.editHeader}>
+                <Text style={styles.editTitle}>Edit Load Entry</Text>
+                <Text style={styles.editSub}>S.no: {truck.sno} · Trip {truck.trip || 1}</Text>
               </View>
-              <Field label="Party name" value={truck.partyName} />
-              <Field label="Commodity" value={truck.commodity} />
-            </View>
 
-            <Text style={styles.label}>Truck number</Text>
-            <TextInput
-              style={styles.input}
-              value={editTruckNo}
-              autoCapitalize="characters"
-              placeholder="Truck number"
-              onChangeText={(value) => setEditTruckNo(value.toUpperCase())}
-            />
-
-            <Text style={styles.label}>Delivery to</Text>
-            <Pressable style={styles.dropdown} onPress={() => setEditUnitOpen((open) => !open)}>
-              <Text style={displayedDeliveryTo ? styles.dropdownText : styles.dropdownPlaceholder}>
-                {displayedDeliveryTo || 'Choose delivery to'}
-              </Text>
-              <View style={[styles.chevron, editUnitOpen && styles.chevronUp]} />
-            </Pressable>
-            {editUnitOpen ? (
-              <View style={styles.menu}>
-                {partyUnits.map((item) => {
-                  const isSelected = item.id === editUnitId || item.name.toLowerCase() === (displayedDeliveryTo || '').toLowerCase();
-                  return (
-                    <Pressable
-                      key={item.id}
-                      style={[styles.menuItem, isSelected && styles.optionOn]}
-                      onPress={() => {
-                        setEditUnitId(item.id);
-                        setEditDeliveryTo(item.name);
-                        setEditUnitOpen(false);
-                      }}
-                    >
-                      <Text style={isSelected ? styles.optionOnText : styles.optionText}>{item.name}</Text>
-                    </Pressable>
-                  );
-                })}
-                {!partyUnits.length ? <Text style={[styles.menuItem, { color: colors.muted }]}>Loading delivery units…</Text> : null}
+              <View style={styles.rrBlock}>
+                <View style={styles.pair}>
+                  <Field label="RR No" value={truck.rrNo} />
+                  <Field label="RR Date" value={truck.rrDate} />
+                </View>
+                <Field label="Party name" value={truck.partyName} />
+                <Field label="Commodity" value={truck.commodity} />
               </View>
-            ) : null}
 
-            {lineEditor}
+              <Text style={styles.label}>Truck number</Text>
+              <TextInput
+                style={styles.input}
+                value={editTruckNo}
+                autoCapitalize="characters"
+                placeholder="Truck number"
+                onChangeText={(value) => setEditTruckNo(value.toUpperCase())}
+              />
 
-            <Pressable style={styles.primary} disabled={busy} onPress={saveEdit}>
-              <Text style={styles.primaryText}>{busy ? 'Saving changes…' : 'Save Changes'}</Text>
-            </Pressable>
-            <Pressable style={styles.cancelButton} disabled={busy} onPress={cancelEditing}>
-              <Text style={styles.cancelButtonText}>Cancel</Text>
-            </Pressable>
-          </>
-        ) : (
-          <>
-            <Details truck={truck} />
-            {truck.closed && !saved ? (
-              <Text style={styles.pending}>Load not entered. This RR is closed.</Text>
-            ) : saved ? (
-              <>
-                <View style={styles.savedBox}>
-                  {savedLines.map((line, index) => (
-                    <View key={line.id || index} style={[styles.savedLine, index > 0 && styles.savedLineBorder]}>
-                      <View style={{ flex: 1 }}>
-                        <Text style={styles.savedTitle}>Set {line.setNo} · Wagon {line.wagonNo || '—'}</Text>
-                        {line.balanceAfter != null ? (
-                          <Text style={styles.savedSub}>Wagon balance after this truck: {line.balanceAfter}</Text>
-                        ) : null}
+              <Text style={styles.label}>Delivery to</Text>
+              <Pressable style={styles.dropdown} onPress={() => setEditUnitOpen((open) => !open)}>
+                <Text style={displayedDeliveryTo ? styles.dropdownText : styles.dropdownPlaceholder}>
+                  {displayedDeliveryTo || 'Choose delivery to'}
+                </Text>
+                <View style={[styles.chevron, editUnitOpen && styles.chevronUp]} />
+              </Pressable>
+              {editUnitOpen ? (
+                <View style={styles.menu}>
+                  {partyUnits.map((item) => {
+                    const isSelected = item.id === editUnitId || item.name.toLowerCase() === (displayedDeliveryTo || '').toLowerCase();
+                    return (
+                      <Pressable
+                        key={item.id}
+                        style={[styles.menuItem, isSelected && styles.optionOn]}
+                        onPress={() => {
+                          setEditUnitId(item.id);
+                          setEditDeliveryTo(item.name);
+                          setEditUnitOpen(false);
+                        }}
+                      >
+                        <Text style={isSelected ? styles.optionOnText : styles.optionText}>{item.name}</Text>
+                      </Pressable>
+                    );
+                  })}
+                  {!partyUnits.length ? <Text style={[styles.menuItem, { color: colors.muted }]}>Loading delivery units…</Text> : null}
+                </View>
+              ) : null}
+
+              {lineEditor}
+
+              <Pressable style={styles.primary} disabled={busy} onPress={saveEdit}>
+                <Text style={styles.primaryText}>{busy ? 'Saving changes…' : 'Save Changes'}</Text>
+              </Pressable>
+              <Pressable style={styles.cancelButton} disabled={busy} onPress={cancelEditing}>
+                <Text style={styles.cancelButtonText}>Cancel</Text>
+              </Pressable>
+            </>
+          ) : (
+            <>
+              <Details truck={truck} />
+              {truck.closed && !saved ? (
+                <Text style={styles.pending}>Load not entered. This RR is closed.</Text>
+              ) : saved ? (
+                <>
+                  <View style={styles.savedBox}>
+                    {savedLines.map((line, index) => {
+                      // A shared wagon (set 1,2) shows both sets, in the shared colour.
+                      const lineSet = lineSets(truck.sets, line);
+                      return (
+                      <View key={line.id || index} style={[styles.savedLine, index > 0 && styles.savedLineBorder, lineSet.shared && styles.savedShared]}>
+                        <View style={{ flex: 1 }}>
+                          {lineSet.shared ? <Text style={styles.sharedChip}>Shared wagon · Set {lineSet.label}</Text> : null}
+                          <Text style={styles.savedTitle}>Set {lineSet.label} · Wagon {line.wagonNo || '—'}</Text>
+                          {line.balanceAfter != null ? (
+                            <Text style={styles.savedSub}>Wagon balance after this truck: {line.balanceAfter}</Text>
+                          ) : null}
+                        </View>
+                        <Text style={styles.savedBags}>{line.bags} bags</Text>
                       </View>
-                      <Text style={styles.savedBags}>{line.bags} bags</Text>
+                      );
+                    })}
+                    <View style={[styles.savedLine, styles.savedTotal]}>
+                      <Text style={styles.savedTitle}>Total bags</Text>
+                      <Text style={styles.savedBags}>{truck.load.bags}</Text>
                     </View>
-                  ))}
-                  <View style={[styles.savedLine, styles.savedTotal]}>
-                    <Text style={styles.savedTitle}>Total bags</Text>
-                    <Text style={styles.savedBags}>{truck.load.bags}</Text>
                   </View>
-                </View>
-                <View style={styles.actions}>
-                  <Pressable style={[styles.action, styles.editAction]} onPress={startEditing}>
-                    <Text style={[styles.actionText, styles.editActionText]}>Edit</Text>
-                  </Pressable>
-                  {!truck.closed ? (
-                    <Pressable style={[styles.action, styles.deleteAction]} disabled={busy} onPress={deleteLoad}>
-                      <Text style={[styles.actionText, styles.editActionText]}>Delete load</Text>
+                  <View style={styles.actions}>
+                    <Pressable style={[styles.action, styles.editAction]} onPress={startEditing}>
+                      <Text style={[styles.actionText, styles.editActionText]}>Edit</Text>
                     </Pressable>
-                  ) : null}
-                  <Pressable style={styles.action} onPress={() => navigation.navigate('LoadView', { truck })}>
-                    <Text style={styles.actionText}>View</Text>
+                    {!truck.closed ? (
+                      <Pressable style={[styles.action, styles.deleteAction]} disabled={busy} onPress={deleteLoad}>
+                        <Text style={[styles.actionText, styles.editActionText]}>Delete load</Text>
+                      </Pressable>
+                    ) : null}
+                    <Pressable style={styles.action} onPress={() => navigation.navigate('LoadView', { truck })}>
+                      <Text style={styles.actionText}>View</Text>
+                    </Pressable>
+                    <Pressable style={styles.action} onPress={() => run(printLoad)}>
+                      <Text style={styles.actionText}>Print</Text>
+                    </Pressable>
+                    <Pressable style={styles.action} onPress={() => run(shareLoad)}>
+                      <Text style={styles.actionText}>Share</Text>
+                    </Pressable>
+                    <Pressable style={styles.action} onPress={() => run(downloadLoad)}>
+                      <Text style={styles.actionText}>Download</Text>
+                    </Pressable>
+                  </View>
+                </>
+              ) : (
+                <>
+                  {lineEditor}
+                  <Pressable style={styles.primary} disabled={busy} onPress={submit}>
+                    <Text style={styles.primaryText}>{busy ? 'Submitting…' : 'Submit'}</Text>
                   </Pressable>
-                  <Pressable style={styles.action} onPress={() => run(printLoad)}>
-                    <Text style={styles.actionText}>Print</Text>
-                  </Pressable>
-                  <Pressable style={styles.action} onPress={() => run(shareLoad)}>
-                    <Text style={styles.actionText}>Share</Text>
-                  </Pressable>
-                  <Pressable style={styles.action} onPress={() => run(downloadLoad)}>
-                    <Text style={styles.actionText}>Download</Text>
-                  </Pressable>
-                </View>
-              </>
-            ) : (
-              <>
-                {lineEditor}
-                <Pressable style={styles.primary} disabled={busy} onPress={submit}>
-                  <Text style={styles.primaryText}>{busy ? 'Submitting…' : 'Submit'}</Text>
-                </Pressable>
-              </>
-            )}
-          </>
-        )}
-        {!isEditing && !truck.closed ? (
-          <Pressable style={styles.deleteTruck} disabled={busy} onPress={deleteTruck}>
-            <Text style={styles.deleteTruckText}>Delete truck and load</Text>
-          </Pressable>
-        ) : null}
-        <View style={styles.buttonRow}>
-          <Pressable style={styles.navButton} onPress={() => navigation.goBack()}>
-            <Text style={styles.navText}>Back</Text>
-          </Pressable>
-          <Pressable style={styles.navButton} onPress={() => navigation.navigate('Dashboard')}>
-            <Text style={styles.navText}>Home</Text>
-          </Pressable>
+                </>
+              )}
+            </>
+          )}
+          {!isEditing && !truck.closed ? (
+            <Pressable style={styles.deleteTruck} disabled={busy} onPress={deleteTruck}>
+              <Text style={styles.deleteTruckText}>Delete truck and load</Text>
+            </Pressable>
+          ) : null}
+          <View style={styles.buttonRow}>
+            <Pressable style={styles.navButton} onPress={() => navigation.goBack()}>
+              <Text style={styles.navText}>Back</Text>
+            </Pressable>
+            <Pressable style={styles.navButton} onPress={() => navigation.navigate('Dashboard')}>
+              <Text style={styles.navText}>Home</Text>
+            </Pressable>
+          </View>
         </View>
-      </View>
-    </ScrollView>
+      </ScrollView>
+    </KeyboardScreen>
   );
 }
 
 const styles = StyleSheet.create({
+  savedShared: { backgroundColor: SHARED_COLOR.bg, borderLeftWidth: 4, borderLeftColor: SHARED_COLOR.line, borderRadius: 8, paddingHorizontal: 8 },
+  sharedChip: { alignSelf: 'flex-start', backgroundColor: SHARED_COLOR.badge, color: '#fff', fontWeight: '800', fontSize: 11, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2, overflow: 'hidden', marginBottom: 3 },
+  sharedOption: { backgroundColor: SHARED_COLOR.bg, borderLeftWidth: 4, borderLeftColor: SHARED_COLOR.line },
+  sharedNote: { color: SHARED_COLOR.badge, fontWeight: '800', fontSize: 12, marginTop: 2 },
   page: { padding: 18 },
   card: { backgroundColor: colors.panel, borderRadius: 16, padding: 14, borderWidth: 1, borderColor: colors.line, gap: 8 },
   rrBlock: { backgroundColor: colors.paper, borderWidth: 1, borderColor: colors.line, borderRadius: 12, padding: 12, gap: 10 },

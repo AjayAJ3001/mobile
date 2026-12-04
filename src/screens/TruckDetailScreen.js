@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import KeyboardScreen from '../KeyboardScreen';
+import { tripTone } from '../tripColors';
 import StatementHeader, { StatementFields } from '../StatementHeader';
-import { api } from '../api';
+import { api, apiOr } from '../api';
 import { colors } from '../theme';
-import { downloadTruck, printTruck, shareTruck } from '../truckFile';
+import { printTruck, shareTruck } from '../truckFile';
 import { confirmDeleteTruck } from '../deleteTruck';
 
 function matchParty(parties, typed) {
@@ -37,7 +39,8 @@ export default function TruckDetailScreen({ route, navigation }) {
   }, [route.params.truck]);
 
   useEffect(() => {
-    api('/api/trucks')
+    // Delivery units for the edit form (small parties list, not every truck).
+    apiOr('/api/party-units', '/api/trucks')
       .then((data) => {
         const allParties = data.parties || [];
         const party = matchParty(allParties, truck.partyName) || allParties.find((p) => p.id === truck.partyId);
@@ -161,146 +164,153 @@ export default function TruckDetailScreen({ route, navigation }) {
   }
 
   return (
-    <ScrollView contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
-      {error ? <Text style={styles.errorBanner}>{error}</Text> : null}
-      <View style={styles.card}>
-        {isEditing ? (
-          <>
-            <View style={styles.editHeader}>
-              <Text style={styles.editTitle}>Edit Truck Details</Text>
-              <Text style={styles.editSub}>S.no: {truck.sno} · Trip {truck.trip || 1}</Text>
-            </View>
+    <KeyboardScreen>
+      <ScrollView contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
+        {error ? <Text style={styles.errorBanner}>{error}</Text> : null}
+        <View style={styles.card}>
+          {isEditing ? (
+            <>
+              <View style={styles.editHeader}>
+                <Text style={styles.editTitle}>Edit Truck Details</Text>
+                <Text style={styles.editSub}>S.no: {truck.sno} · Trip {truck.trip || 1}</Text>
+              </View>
 
-            <View style={styles.readonlyBlock}>
-              <View style={styles.pair}>
-                <View style={styles.pairItem}>
-                  <Text style={styles.pairLabel}>RR No</Text>
-                  <Text style={styles.pairValue}>{truck.rrNo}</Text>
+              <View style={styles.readonlyBlock}>
+                <View style={styles.pair}>
+                  <View style={styles.pairItem}>
+                    <Text style={styles.pairLabel}>RR No</Text>
+                    <Text style={styles.pairValue}>{truck.rrNo}</Text>
+                  </View>
+                  <View style={styles.pairItem}>
+                    <Text style={styles.pairLabel}>RR Date</Text>
+                    <Text style={styles.pairValue}>{truck.rrDate || '—'}</Text>
+                  </View>
                 </View>
-                <View style={styles.pairItem}>
-                  <Text style={styles.pairLabel}>RR Date</Text>
-                  <Text style={styles.pairValue}>{truck.rrDate || '—'}</Text>
+                <View style={styles.pair}>
+                  <View style={styles.pairItem}>
+                    <Text style={styles.pairLabel}>Party name</Text>
+                    <Text style={styles.pairValue}>{truck.partyName || '—'}</Text>
+                  </View>
+                  <View style={styles.pairItem}>
+                    <Text style={styles.pairLabel}>Commodity</Text>
+                    <Text style={styles.pairValue}>{truck.commodity || '—'}</Text>
+                  </View>
                 </View>
               </View>
-              <View style={styles.pair}>
-                <View style={styles.pairItem}>
-                  <Text style={styles.pairLabel}>Party name</Text>
-                  <Text style={styles.pairValue}>{truck.partyName || '—'}</Text>
+
+              <Text style={styles.label}>Truck number</Text>
+              <TextInput
+                style={styles.input}
+                value={editTruckNo}
+                autoCapitalize="characters"
+                placeholder="Truck number"
+                onChangeText={(val) => setEditTruckNo(val.toUpperCase())}
+              />
+
+              <Text style={styles.label}>Delivery to</Text>
+              <Pressable
+                style={styles.dropdown}
+                onPress={() => setEditUnitOpen((open) => !open)}
+              >
+                <Text style={displayedDeliveryTo ? styles.dropdownText : styles.dropdownPlaceholder}>
+                  {displayedDeliveryTo || 'Choose delivery to'}
+                </Text>
+                <View style={[styles.chevron, editUnitOpen && styles.chevronUp]} />
+              </Pressable>
+              {editUnitOpen ? (
+                <View style={styles.menu}>
+                  {partyUnits.map((item) => {
+                    const isSelected = item.id === editUnitId || item.name.toLowerCase() === (displayedDeliveryTo || '').toLowerCase();
+                    return (
+                      <Pressable
+                        key={item.id}
+                        style={[styles.menuItem, isSelected && styles.optionOn]}
+                        onPress={() => {
+                          setEditUnitId(item.id);
+                          setEditDeliveryTo(item.name);
+                          setEditUnitOpen(false);
+                        }}
+                      >
+                        <Text style={isSelected ? styles.optionOnText : styles.optionText}>
+                          {item.name}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                  {!partyUnits.length ? (
+                    <Text style={[styles.menuItem, { color: colors.muted }]}>Loading delivery units…</Text>
+                  ) : null}
                 </View>
-                <View style={styles.pairItem}>
-                  <Text style={styles.pairLabel}>Commodity</Text>
-                  <Text style={styles.pairValue}>{truck.commodity || '—'}</Text>
-                </View>
+              ) : null}
+
+              <View style={styles.buttonRow}>
+                <Pressable style={styles.saveButton} disabled={busy} onPress={saveEdit}>
+                  <Text style={styles.saveButtonText}>{busy ? 'Saving…' : 'Save Changes'}</Text>
+                </Pressable>
+                <Pressable style={styles.cancelButton} disabled={busy} onPress={cancelEditing}>
+                  <Text style={styles.cancelButtonText}>Cancel</Text>
+                </Pressable>
               </View>
-            </View>
+            </>
+          ) : (
+            <>
+              <View style={[styles.tripChip, { backgroundColor: tripTone(truck.trip).bg, borderColor: tripTone(truck.trip).line }]}>
+                <Text style={[styles.tripChipText, { color: tripTone(truck.trip).ink }]}>Trip {truck.trip || 1}</Text>
+              </View>
+              <StatementHeader title="TRUCK DETAILS" reference={truck.truckNo} />
+              <StatementFields rows={[
+                ['RR No', truck.rrNo],
+                ['RR Date', truck.rrDate],
+                ['FNR', truck.fnr],
+                ['Date', truck.date],
+                ['Station From', truck.stationFrom],
+                ['Station To', truck.stationTo],
+                ['Serial no', truck.sno],
+                ['Trip', `Trip ${truck.trip || 1}`],
+                ['Truck number', truck.truckNo],
+                ['Commodity', truck.commodity],
+                ['Party name', truck.partyName],
+                ['Delivery to', truck.deliveryTo],
+              ]} />
 
-            <Text style={styles.label}>Truck number</Text>
-            <TextInput
-              style={styles.input}
-              value={editTruckNo}
-              autoCapitalize="characters"
-              placeholder="Truck number"
-              onChangeText={(val) => setEditTruckNo(val.toUpperCase())}
-            />
+              <View style={styles.fileRow}>
+                <Pressable style={styles.fileButton} onPress={() => run(printTruck)}>
+                  <Text style={styles.fileButtonText}>Print</Text>
+                </Pressable>
+                <Pressable style={styles.fileButton} onPress={() => run(shareTruck)}>
+                  <Text style={styles.fileButtonText}>Share</Text>
+                </Pressable>
+                <Pressable style={styles.fileButton} onPress={() => navigation.navigate('TruckView', { truck })}>
+                  <Text style={styles.fileButtonText}>View</Text>
+                </Pressable>
+              </View>
 
-            <Text style={styles.label}>Delivery to</Text>
-            <Pressable
-              style={styles.dropdown}
-              onPress={() => setEditUnitOpen((open) => !open)}
-            >
-              <Text style={displayedDeliveryTo ? styles.dropdownText : styles.dropdownPlaceholder}>
-                {displayedDeliveryTo || 'Choose delivery to'}
-              </Text>
-              <View style={[styles.chevron, editUnitOpen && styles.chevronUp]} />
-            </Pressable>
-            {editUnitOpen ? (
-              <View style={styles.menu}>
-                {partyUnits.map((item) => {
-                  const isSelected = item.id === editUnitId || item.name.toLowerCase() === (displayedDeliveryTo || '').toLowerCase();
-                  return (
-                    <Pressable
-                      key={item.id}
-                      style={[styles.menuItem, isSelected && styles.optionOn]}
-                      onPress={() => {
-                        setEditUnitId(item.id);
-                        setEditDeliveryTo(item.name);
-                        setEditUnitOpen(false);
-                      }}
-                    >
-                      <Text style={isSelected ? styles.optionOnText : styles.optionText}>
-                        {item.name}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-                {!partyUnits.length ? (
-                  <Text style={[styles.menuItem, { color: colors.muted }]}>Loading delivery units…</Text>
+              <View style={styles.buttonRow}>
+                <Pressable style={styles.editButton} onPress={startEditing}>
+                  <Text style={styles.editButtonText}>Edit Truck</Text>
+                </Pressable>
+                {!truck.closed ? (
+                  <Pressable style={styles.deleteButton} onPress={deleteTruck}>
+                    <Text style={styles.deleteButtonText}>Delete</Text>
+                  </Pressable>
+                ) : null}
+                {navigation?.canGoBack?.() ? (
+                  <Pressable style={styles.backButton} onPress={() => navigation.goBack()}>
+                    <Text style={styles.backButtonText}>Back</Text>
+                  </Pressable>
                 ) : null}
               </View>
-            ) : null}
-
-            <View style={styles.buttonRow}>
-              <Pressable style={styles.saveButton} disabled={busy} onPress={saveEdit}>
-                <Text style={styles.saveButtonText}>{busy ? 'Saving…' : 'Save Changes'}</Text>
-              </Pressable>
-              <Pressable style={styles.cancelButton} disabled={busy} onPress={cancelEditing}>
-                <Text style={styles.cancelButtonText}>Cancel</Text>
-              </Pressable>
-            </View>
-          </>
-        ) : (
-          <>
-            <StatementHeader title="TRUCK DETAILS" reference={truck.truckNo} />
-            <StatementFields rows={[
-              ['RR No', truck.rrNo],
-              ['RR Date', truck.rrDate],
-              ['FNR', truck.fnr],
-              ['Date', truck.date],
-              ['Station From', truck.stationFrom],
-              ['Station To', truck.stationTo],
-              ['Serial no', truck.sno],
-              ['Trip', `Trip ${truck.trip || 1}`],
-              ['Truck number', truck.truckNo],
-              ['Commodity', truck.commodity],
-              ['Party name', truck.partyName],
-              ['Delivery to', truck.deliveryTo],
-            ]} />
-
-            <View style={styles.fileRow}>
-              <Pressable style={styles.fileButton} onPress={() => run(printTruck)}>
-                <Text style={styles.fileButtonText}>Print</Text>
-              </Pressable>
-              <Pressable style={styles.fileButton} onPress={() => run(shareTruck)}>
-                <Text style={styles.fileButtonText}>Share</Text>
-              </Pressable>
-              <Pressable style={styles.fileButton} onPress={() => run(downloadTruck)}>
-                <Text style={styles.fileButtonText}>Download</Text>
-              </Pressable>
-            </View>
-
-            <View style={styles.buttonRow}>
-              <Pressable style={styles.editButton} onPress={startEditing}>
-                <Text style={styles.editButtonText}>Edit Truck</Text>
-              </Pressable>
-              {!truck.closed ? (
-                <Pressable style={styles.deleteButton} onPress={deleteTruck}>
-                  <Text style={styles.deleteButtonText}>Delete</Text>
-                </Pressable>
-              ) : null}
-              {navigation?.canGoBack?.() ? (
-                <Pressable style={styles.backButton} onPress={() => navigation.goBack()}>
-                  <Text style={styles.backButtonText}>Back</Text>
-                </Pressable>
-              ) : null}
-            </View>
-          </>
-        )}
-      </View>
-    </ScrollView>
+            </>
+          )}
+        </View>
+      </ScrollView>
+    </KeyboardScreen>
   );
 }
 
 const styles = StyleSheet.create({
+  tripChip: { alignSelf: 'flex-start', borderWidth: 1.5, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 5, marginBottom: 8 },
+  tripChipText: { fontWeight: '800', fontSize: 14 },
   page: { padding: 18, gap: 12 },
   card: { backgroundColor: colors.panel, borderRadius: 16, padding: 14, borderWidth: 1, borderColor: colors.line, gap: 12 },
   errorBanner: { backgroundColor: colors.dangerSoft, color: colors.danger, padding: 12, borderRadius: 12, fontWeight: '700' },

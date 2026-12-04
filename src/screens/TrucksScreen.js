@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import KeyboardScreen from '../KeyboardScreen';
 import { useFocusEffect } from '@react-navigation/native';
 import { api, loadWorkingReceipt, saveWorkingReceipt } from '../api';
 import { colors } from '../theme';
@@ -98,131 +99,133 @@ export default function TrucksScreen({ navigation }) {
   }
 
   return (
-    <ScrollView contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
-      {error ? <Text style={styles.error}>{error}</Text> : null}
-      <View style={styles.card}>
-        {data && !data.sources.length ? <Text style={styles.line}>No active RR. An admin starts an uploaded RR before truck entry.</Text> : null}
-        {data?.sources.length && !selected ? <Text style={styles.line}>Start the entry on the dashboard, then open truck entry.</Text> : null}
-        {selected ? (
-          <>
-        <View style={styles.rrBlock}>
-          <View style={styles.pair}>
-            <View style={styles.pairItem}>
-              <Text style={styles.pairLabel}>RR No</Text>
-              <Text style={styles.pairValue}>{selected.rrNo}</Text>
-            </View>
-            <View style={styles.pairItem}>
-              <Text style={styles.pairLabel}>RR Date</Text>
-              <Text style={styles.pairValue}>{selected.rrDate || '—'}</Text>
-            </View>
-          </View>
-          <View style={styles.pairItem}>
-            <Text style={styles.pairLabel}>FNR</Text>
-            <Text style={styles.pairValue}>{selected.fnr || '—'}</Text>
-          </View>
-          <View style={styles.pair}>
-            <View style={styles.pairItem}>
-              <Text style={styles.pairLabel}>Station From</Text>
-              <Text style={styles.pairValue}>{selected.stationFrom || '—'}</Text>
-            </View>
-            <View style={styles.pairItem}>
-              <Text style={styles.pairLabel}>Station To</Text>
-              <Text style={styles.pairValue}>{selected.stationTo || '—'}</Text>
-            </View>
-          </View>
-        </View>
-        <View style={styles.pair}>
-          <View style={styles.pairItem}>
-            <Text style={styles.label}>S.no</Text>
-            <Text style={styles.readonly}>{selected ? (data?.nextByReceipt?.[selected.id] ?? 1) : '—'}</Text>
-          </View>
-          <View style={styles.pairItem}>
-            <Text style={styles.label}>Trip</Text>
-            <Text style={styles.readonly}>{`Trip ${currentTrip}`}</Text>
-          </View>
-        </View>
-        <Text style={styles.label}>Date</Text>
-        <Text style={styles.readonly}>{data?.date ?? '—'}</Text>
-        <Text style={styles.label}>Truck number</Text>
-        <TextInput
-          key="truck-number-text"
-          style={styles.input}
-          value={truckNo}
-          placeholder="Enter the truck no"
-          maxLength={15}
-          autoCapitalize="characters"
-          autoCorrect={false}
-          autoComplete="off"
-          importantForAutofill="no"
-          secureTextEntry={false}
-          keyboardType="default"
-          inputMode="text"
-          onChangeText={(value) => {
-            setTruckNo(value.toUpperCase());
-            setOpenSuggestions(true);
-          }}
-          onFocus={() => setOpenSuggestions(true)}
-        />
-        {openSuggestions && suggestions.map((number) => (
-          <Pressable
-            key={number}
-            style={styles.suggestion}
-            onPress={() => {
-              setTruckNo(number);
-              setOpenSuggestions(false);
-            }}
-          >
-            <Text style={styles.suggestionText}>{number}</Text>
-          </Pressable>
-        ))}
-        <Text style={styles.label}>Commodity</Text>
-        <Text style={styles.readonly}>{selected.commodity || '—'}</Text>
-        <Text style={styles.label}>Party name</Text>
-        <Text style={styles.readonly}>{party?.name || selected?.partyName || '—'}</Text>
-        <Text style={styles.label}>Delivery to</Text>
-        {party?.units.length === 1 ? (
-          <Text style={styles.readonly}>{party.units[0].name}</Text>
-        ) : (
-          <>
-            <Pressable style={styles.dropdown} onPress={() => party && setUnitOpen((open) => !open)} disabled={!party}>
-              <Text style={unit ? styles.dropdownText : styles.dropdownPlaceholder}>
-                {unit?.name || (party ? 'Choose unit' : '—')}
-              </Text>
-              <View style={[styles.chevron, unitOpen && styles.chevronUp]} />
-            </Pressable>
-            {unitOpen ? (
-              <View style={styles.menu}>
-                {(party?.units || []).map((item) => (
-                  <Pressable
-                    key={item.id}
-                    style={[styles.menuItem, item.id === unitId && styles.optionOn]}
-                    onPress={() => {
-                      setUnitId(item.id);
-                      setUnitOpen(false);
-                    }}
-                  >
-                    <Text style={item.id === unitId ? styles.optionOnText : styles.optionText}>{item.name}</Text>
-                  </Pressable>
-                ))}
+    <KeyboardScreen>
+      <ScrollView contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
+        {error ? <Text style={styles.error}>{error}</Text> : null}
+        <View style={styles.card}>
+          {data && !data.sources.length ? <Text style={styles.line}>No active RR. An admin starts an uploaded RR before truck entry.</Text> : null}
+          {data?.sources.length && !selected ? <Text style={styles.line}>Start the entry on the dashboard, then open truck entry.</Text> : null}
+          {selected ? (
+            <>
+          <View style={styles.rrBlock}>
+            <View style={styles.pair}>
+              <View style={styles.pairItem}>
+                <Text style={styles.pairLabel}>RR No</Text>
+                <Text style={styles.pairValue}>{selected.rrNo}</Text>
               </View>
-            ) : null}
-          </>
-        )}
-        <Pressable style={styles.primary} disabled={busy} onPress={save}>
-          <Text style={styles.primaryText}>{busy ? 'Saving…' : 'Save truck'}</Text>
-        </Pressable>
-          </>
-        ) : null}
-        <View style={styles.buttonRow}>
-          <Pressable style={styles.dashboard} onPress={() => navigation.navigate('Dashboard')}>
-            <Text style={styles.dashboardText}>Home</Text>
+              <View style={styles.pairItem}>
+                <Text style={styles.pairLabel}>RR Date</Text>
+                <Text style={styles.pairValue}>{selected.rrDate || '—'}</Text>
+              </View>
+            </View>
+            <View style={styles.pairItem}>
+              <Text style={styles.pairLabel}>FNR</Text>
+              <Text style={styles.pairValue}>{selected.fnr || '—'}</Text>
+            </View>
+            <View style={styles.pair}>
+              <View style={styles.pairItem}>
+                <Text style={styles.pairLabel}>Station From</Text>
+                <Text style={styles.pairValue}>{selected.stationFrom || '—'}</Text>
+              </View>
+              <View style={styles.pairItem}>
+                <Text style={styles.pairLabel}>Station To</Text>
+                <Text style={styles.pairValue}>{selected.stationTo || '—'}</Text>
+              </View>
+            </View>
+          </View>
+          <View style={styles.pair}>
+            <View style={styles.pairItem}>
+              <Text style={styles.label}>S.no</Text>
+              <Text style={styles.readonly}>{selected ? (data?.nextByReceipt?.[selected.id] ?? 1) : '—'}</Text>
+            </View>
+            <View style={styles.pairItem}>
+              <Text style={styles.label}>Trip</Text>
+              <Text style={styles.readonly}>{`Trip ${currentTrip}`}</Text>
+            </View>
+          </View>
+          <Text style={styles.label}>Date</Text>
+          <Text style={styles.readonly}>{data?.date ?? '—'}</Text>
+          <Text style={styles.label}>Truck number</Text>
+          <TextInput
+            key="truck-number-text"
+            style={styles.input}
+            value={truckNo}
+            placeholder="Enter the truck no"
+            maxLength={15}
+            autoCapitalize="characters"
+            autoCorrect={false}
+            autoComplete="off"
+            importantForAutofill="no"
+            secureTextEntry={false}
+            keyboardType="default"
+            inputMode="text"
+            onChangeText={(value) => {
+              setTruckNo(value.toUpperCase());
+              setOpenSuggestions(true);
+            }}
+            onFocus={() => setOpenSuggestions(true)}
+          />
+          {openSuggestions && suggestions.map((number) => (
+            <Pressable
+              key={number}
+              style={styles.suggestion}
+              onPress={() => {
+                setTruckNo(number);
+                setOpenSuggestions(false);
+              }}
+            >
+              <Text style={styles.suggestionText}>{number}</Text>
+            </Pressable>
+          ))}
+          <Text style={styles.label}>Commodity</Text>
+          <Text style={styles.readonly}>{selected.commodity || '—'}</Text>
+          <Text style={styles.label}>Party name</Text>
+          <Text style={styles.readonly}>{party?.name || selected?.partyName || '—'}</Text>
+          <Text style={styles.label}>Delivery to</Text>
+          {party?.units.length === 1 ? (
+            <Text style={styles.readonly}>{party.units[0].name}</Text>
+          ) : (
+            <>
+              <Pressable style={styles.dropdown} onPress={() => party && setUnitOpen((open) => !open)} disabled={!party}>
+                <Text style={unit ? styles.dropdownText : styles.dropdownPlaceholder}>
+                  {unit?.name || (party ? 'Choose unit' : '—')}
+                </Text>
+                <View style={[styles.chevron, unitOpen && styles.chevronUp]} />
+              </Pressable>
+              {unitOpen ? (
+                <View style={styles.menu}>
+                  {(party?.units || []).map((item) => (
+                    <Pressable
+                      key={item.id}
+                      style={[styles.menuItem, item.id === unitId && styles.optionOn]}
+                      onPress={() => {
+                        setUnitId(item.id);
+                        setUnitOpen(false);
+                      }}
+                    >
+                      <Text style={item.id === unitId ? styles.optionOnText : styles.optionText}>{item.name}</Text>
+                    </Pressable>
+                  ))}
+                </View>
+              ) : null}
+            </>
+          )}
+          <Pressable style={styles.primary} disabled={busy} onPress={save}>
+            <Text style={styles.primaryText}>{busy ? 'Saving…' : 'Save truck'}</Text>
           </Pressable>
-          <Pressable style={styles.dashboard} onPress={() => navigation.navigate('TruckList')}>
-            <Text style={styles.dashboardText}>Truck details</Text>
-          </Pressable>
+            </>
+          ) : null}
+          <View style={styles.buttonRow}>
+            <Pressable style={styles.dashboard} onPress={() => navigation.navigate('Dashboard')}>
+              <Text style={styles.dashboardText}>Home</Text>
+            </Pressable>
+            <Pressable style={styles.dashboard} onPress={() => navigation.navigate('TruckList')}>
+              <Text style={styles.dashboardText}>Truck details</Text>
+            </Pressable>
+          </View>
         </View>
-      </View>
-    </ScrollView>
+      </ScrollView>
+    </KeyboardScreen>
   );
 }
 

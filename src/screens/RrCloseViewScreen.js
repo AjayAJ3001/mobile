@@ -17,7 +17,9 @@ export default function RrCloseViewScreen({ route }) {
           ['Station From', report.stationFrom],
           ['Station To', report.stationTo],
           ['Commodity', report.commodity],
+          ['Total RR bags', report.totalBags ?? '—'],
           ['Total bags taken', report.totalBagsTaken],
+          ['Balance bags', report.balanceBags ?? '—'],
           ['Trucks taken', report.trucksTaken],
         ]} />
         {report.trucks.map((truck, index) => (

@@ -8,21 +8,21 @@ export default function RrBagViewScreen({ route }) {
   return (
     <ScrollView contentContainerStyle={styles.page}>
       <View style={styles.card}>
-        <StatementHeader title="RR BAG STATEMENT" reference={`RR ${rr.rrNo}`} />
+        <StatementHeader title="RR SUMMARY REPORT" reference={`RR ${rr.rrNo}`} />
         <StatementFields rows={rrBagFields(rr)} />
 
         <Text style={styles.section}>Set-wise bags</Text>
         {(rr.sets || []).map((set) => (
           <View key={set.setNo} style={styles.line}>
-            <Text style={styles.title}>Set {set.setNo}</Text>
+            <Text style={styles.title}>Set {set.setNo}{set.shared ? <Text style={styles.shared}>  · shared with Set {(set.sharedWith || []).join(', ')}</Text> : null}</Text>
             <Text style={styles.muted}>
-              Total {set.totalBags} · Taken {set.bagsTaken} · Balance {set.balanceBags} · {set.vehicleCount} vehicles
+              Total {set.totalBags} · Taken {set.bagsTaken} · Balance {set.balanceBags} · {set.vehicleCount} trucks
             </Text>
           </View>
         ))}
         {!rr.sets?.length ? <Text style={styles.muted}>No sets.</Text> : null}
 
-        <Text style={styles.section}>Vehicles</Text>
+        <Text style={styles.section}>Trucks</Text>
         {(rr.vehicles || []).map((v, index) => (
           <View key={`${v.sno}-${v.truckNo}-${v.wagonNo}-${index}`} style={styles.line}>
             <Text style={styles.title}>{v.sno}. {v.truckNo} · Trip {v.trip}</Text>
@@ -31,7 +31,7 @@ export default function RrBagViewScreen({ route }) {
             </Text>
           </View>
         ))}
-        {!rr.vehicles?.length ? <Text style={styles.muted}>No vehicle has taken bags.</Text> : null}
+        {!rr.vehicles?.length ? <Text style={styles.muted}>No truck has taken bags yet.</Text> : null}
       </View>
     </ScrollView>
   );
@@ -44,4 +44,5 @@ const styles = StyleSheet.create({
   line: { borderTopWidth: 1, borderTopColor: colors.line, paddingTop: 8, gap: 2 },
   title: { fontWeight: '700', color: colors.ink },
   muted: { color: colors.muted },
+  shared: { color: '#A21CAF', fontWeight: '800' },
 });

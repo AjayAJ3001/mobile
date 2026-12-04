@@ -35,18 +35,15 @@ function runOut(cmd) {
   }
 }
 
-function requireDevice() {
+/** The connected phone's serial, or null when no phone is connected. */
+function findDevice() {
   const out = runOut('adb devices');
   const devices = out
     .split(/\r?\n/)
     .slice(1)
     .map((line) => line.trim())
     .filter((line) => line.endsWith('\tdevice') || /\sdevice$/.test(line));
-  if (!devices.length) {
-    console.error('No Android phone found.');
-    console.error('Connect USB, allow USB debugging, then run: adb devices');
-    process.exit(1);
-  }
+  if (!devices.length) return null;
   const serial = devices[0].split(/\s+/)[0];
   console.log('Device:', serial);
   return serial;
@@ -78,7 +75,8 @@ function buildApk() {
     NODE_ENV: 'development',
   };
   const gradlew = process.platform === 'win32' ? 'gradlew.bat' : './gradlew';
-  run(`${gradlew} assembleDebug -PreactNativeArchitectures=arm64-v8a`, { cwd: ANDROID, env });
+  // In-process Kotlin: no separate Kotlin daemon that can crash or clash with another build.
+  run(`${gradlew} assembleDebug -PreactNativeArchitectures=arm64-v8a -Pkotlin.compiler.execution.strategy=in-process`, { cwd: ANDROID, env });
 }
 
 function installApk(apkPath) {
@@ -164,7 +162,21 @@ async function backendRunning() {
 }
 
 async function main() {
-  requireDevice();
+  const device = findDevice();
+  if (!device) {
+    // No phone: still build the APK, the same as running gradlew yourself.
+    console.log('No Android phone connected. Building the APK only.');
+    buildApk();
+    const built = findApk();
+    if (!built) {
+      console.error('No debug APK found after build.');
+      process.exit(1);
+    }
+    console.log('');
+    console.log('APK ready:', built);
+    console.log('To put it on the phone: connect USB, allow USB debugging, then run  npm run android');
+    return;
+  }
   reversePorts();
 
   if (!(await backendRunning())) {
@@ -177,16 +189,19 @@ async function main() {
 
   let apk = findApk();
   const installed = isInstalled();
+  let builtNow = false;
 
   if (forceRebuild || !apk) {
     buildApk();
     apk = findApk();
+    builtNow = true;
   }
   if (!apk) {
     console.error('No debug APK found after build.');
     process.exit(1);
   }
-  if (forceRebuild || !installed) {
+  // A freshly built APK (new icon, splash, native changes) must replace the one on the phone.
+  if (forceRebuild || builtNow || !installed) {
     installApk(apk);
   } else {
     console.log('KSP Goods Shed is already installed. Use npm run android:rebuild to reinstall.');

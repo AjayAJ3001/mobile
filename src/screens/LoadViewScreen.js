@@ -32,9 +32,11 @@ export default function LoadViewScreen({ route }) {
         <View style={styles.logos}>
           <Image source={require('../../assets/ksp-logo.png')} style={styles.logo} resizeMode="contain" />
           <View style={styles.brandText}>
-            <Text style={styles.brand}>KSP GOODS SHED</Text>
-            <Text style={styles.place}>Railway Goods Shed Erode</Text>
+            <Text style={styles.brand}>KSP</Text>
+            <Text style={styles.place}>Railway Goods Shed - Erode</Text>
           </View>
+          {/* Blank space as wide as the logo, so the two lines sit in the middle. */}
+          <View style={styles.logoSpace} />
         </View>
         <Line />
         <View style={styles.meta}>
@@ -79,10 +81,11 @@ const styles = StyleSheet.create({
   page: { padding: 16, alignItems: 'center' },
   slip: { width: '100%', maxWidth: 320, backgroundColor: '#fff', borderWidth: 1, borderColor: '#111', paddingHorizontal: 12, paddingVertical: 14 },
   logos: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 2 },
-  logo: { width: 64, height: 64 },
-  brandText: { flex: 1 },
-  brand: { color: '#000', fontSize: 16, fontWeight: '800', letterSpacing: 0.6 },
-  place: { color: '#000', fontSize: 11, fontWeight: '700', marginTop: 2 },
+  logo: { width: 56, height: 56 },
+  brandText: { flex: 1, alignItems: 'center' },
+  logoSpace: { width: 56, height: 56 },
+  brand: { color: '#000', fontSize: 22, fontWeight: '800', letterSpacing: 3, textAlign: 'center' },
+  place: { color: '#000', fontSize: 11, fontWeight: '700', marginTop: 2, textAlign: 'center' },
   line: { borderTopWidth: 1, borderTopColor: '#000', marginVertical: 8 },
   part: { borderTopWidth: 1, borderTopColor: '#000', borderStyle: 'dashed', marginTop: 6, paddingTop: 4 },
   meta: { flexDirection: 'row', alignItems: 'center' },

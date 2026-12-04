@@ -1,11 +1,12 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { clearScreenCache } from './screenCache';
 
 const TOKEN = 'gs_token';
 const USER = 'gs_user';
 const WORKING = 'gs_working_rr';
 
 /** Change this when the computer Wi-Fi address changes. */
-export const CURRENT_WIFI_IP = '192.168.5.59';
+export const CURRENT_WIFI_IP = '189.72.146.91';
 const API_PORT = 4000;
 /** Stop waiting for the server after this long, so screens show an error instead of loading forever. */
 const REQUEST_TIMEOUT = 15000;
@@ -97,6 +98,7 @@ export async function saveSession(token, user) {
 
 export async function clearSession() {
   memory.token = '';
+  clearScreenCache();
   await AsyncStorage.multiRemove([TOKEN, USER]);
 }
 
@@ -185,6 +187,16 @@ export async function api(path, options = {}) {
     throw error;
   }
   return data;
+}
+
+/** Call `path`; if this server is older and does not have it (404), call `oldPath` instead. */
+export async function apiOr(path, oldPath, options = {}) {
+  try {
+    return await api(path, options);
+  } catch (err) {
+    if (err?.status === 404 && oldPath) return api(oldPath, options);
+    throw err;
+  }
 }
 
 async function workingKey() {

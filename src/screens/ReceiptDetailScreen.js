@@ -1,33 +1,31 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { FlatList, Keyboard, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import KeyboardScreen from '../KeyboardScreen';
 import { useFocusEffect } from '@react-navigation/native';
 import { api, formatWhen } from '../api';
 import { expandedPartyName, partyChoices } from '../partyName';
 import { downloadReceipt, printReceipt, shareReceipt } from '../receiptFile';
+import { downloadRrBags, printRrBags, shareRrBags } from '../rrBagFile';
 import StatementHeader, { StatementFields } from '../StatementHeader';
 import { colors } from '../theme';
 import { useAuth } from '../auth';
+import { groupWagonsBySet, isShared, SHARED_COLOR, setsLabel } from '../sharedSets';
 
-/** A set no is complete when no other set no could start with it (2–9, 10–18). "1" may still become 10–18. */
-function finishedSet(value) {
+/**
+ * Set no entry: one set ("3") or two sets sharing the wagon ("1,2" / "1.2").
+ * Complete = only numbers 1-18 with separators between them, and ending in a number.
+ */
+function completeSets(value) {
   const text = String(value || '').trim();
-  if (!/^\d{1,2}$/.test(text)) return false;
-  const number = Number(text);
-  if (number < 1 || number > 18) return false;
-  return text !== '1';
+  if (!/^[0-9]+([^0-9]+[0-9]+)*$/.test(text)) return false;
+  return text.split(/[^0-9]+/).every((part) => Number(part) >= 1 && Number(part) <= 18);
 }
 
-function groupsFor(wagons) {
-  const grouped = new Map();
-  for (const wagon of wagons || []) {
-    const setNo = String(wagon.shedNo || '').trim() || '—';
-    if (!grouped.has(setNo)) grouped.set(setNo, []);
-    grouped.get(setNo).push(wagon);
-  }
-  return [...grouped.entries()]
-    .sort(([a], [b]) => Number(a) - Number(b))
-    .map(([setNo, items]) => ({ setNo, wagons: items }));
-}
+/** Move to the next wagon this long after the last key press (time to type 10-18 or ",2"). */
+const AUTO_NEXT_MS = 1500;
+
+/** Saved RR: wagons by set; a shared wagon ("1,2") shows under each of its sets. */
+const groupsFor = groupWagonsBySet;
 
 export default function ReceiptDetailScreen({ route, navigation }) {
   const { user } = useAuth();
@@ -36,6 +34,7 @@ export default function ReceiptDetailScreen({ route, navigation }) {
   const [parties, setParties] = useState([]);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [summary, setSummary] = useState(null);
   const listRef = useRef(null);
   const setRefs = useRef({});
   const jumpTimer = useRef(null);
@@ -54,16 +53,11 @@ export default function ReceiptDetailScreen({ route, navigation }) {
     setTimeout(() => setRefs.current[wagons[index].id]?.focus(), 180);
   }
 
+  /** Every key press restarts the wait; once the entry is complete and typing stops, go to the next wagon. */
   function queueNextSet(index, value) {
     if (jumpTimer.current) clearTimeout(jumpTimer.current);
-    const text = String(value || '').trim();
-    if (!text) return;
-    if (text === '1') {
-      // Wait briefly: the user may be typing 10–18.
-      jumpTimer.current = setTimeout(() => focusSet(index + 1), 650);
-      return;
-    }
-    if (finishedSet(text)) focusSet(index + 1);
+    if (!completeSets(value)) return;
+    jumpTimer.current = setTimeout(() => focusSet(index + 1), AUTO_NEXT_MS);
   }
 
   useEffect(() => {
@@ -77,6 +71,10 @@ export default function ReceiptDetailScreen({ route, navigation }) {
         setPartyName(data.receipt.partyName || '');
       })
       .catch((err) => setError(err.message));
+    // Trucks used, bags taken and balance for this RR (older servers without it: no summary card).
+    api(`/api/receipts/${route.params.id}/summary`)
+      .then((data) => setSummary(data.summary || null))
+      .catch(() => setSummary(null));
   }, [route.params.id]));
 
   if (!receipt) {
@@ -84,6 +82,8 @@ export default function ReceiptDetailScreen({ route, navigation }) {
   }
 
   const saved = receipt.status === 'submitted';
+  // Shared wagons need the new server (it adds setNos to each set's wagons). Older server: no "2 sets" button.
+  const sharedSupported = (receipt.sets || []).some((set) => (set.wagons || []).some((wagon) => Array.isArray(wagon.setNos)));
   const canEdit = true; // admin and managers can both enter RR details
 
   async function save() {
@@ -116,143 +116,196 @@ export default function ReceiptDetailScreen({ route, navigation }) {
   }
 
   return (
-    <FlatList
-      ref={listRef}
-      keyboardShouldPersistTaps="handled"
-      onScrollToIndexFailed={(info) => {
-        listRef.current?.scrollToOffset({ offset: Math.max(0, info.averageItemLength * info.index), animated: true });
-      }}
-      data={saved ? groupsFor(receipt.wagons) : receipt.wagons}
-      keyExtractor={(item) => saved ? `set-${item.setNo}` : String(item.id)}
-      contentContainerStyle={styles.page}
-      ListHeaderComponent={(
-        <View style={styles.sheet}>
-          {error ? <Text style={styles.error}>{error}</Text> : null}
-          <StatementHeader title="RAILWAY RECEIPT" reference={`RR ${receipt.rrNo}`} />
-          {receipt.closed ? <Text style={styles.closed}>Closed</Text> : null}
-          <StatementFields rows={[
-            ['RR No', receipt.rrNo],
-            ['RR Date', receipt.rrDate],
-            ['Station From', receipt.stationFrom],
-            ['Station To', receipt.stationTo],
-            ['FNR', receipt.fnr],
-            ['Commodity', receipt.commodityDescription],
-            ...(saved ? [['Party name', receipt.partyName]] : []),
-          ]} />
-          <Text style={styles.muted}>Uploaded {formatWhen(receipt.uploadedAt)} by {receipt.uploadedBy.name}</Text>
-          {!saved ? (
-            <Text style={styles.pendingNote}>
-              {route.params.justUploaded ? 'RR saved. ' : ''}Party name and set no are pending. Enter them now, or come back later from the RR register.
-            </Text>
-          ) : null}
-          {!saved && canEdit ? (
-            <>
-              <Text style={styles.label}>Party name</Text>
-              <TextInput
-                style={styles.input}
-                value={partyName}
-                placeholder="Enter party name"
-                returnKeyType="next"
-                blurOnSubmit={false}
-                onSubmitEditing={() => {
-                  setPartyName((current) => expandedPartyName(parties, current, current));
-                  focusSet(0);
-                }}
-                onChangeText={(value) => setPartyName(expandedPartyName(parties, value, partyName))}
-              />
-              {partyChoices(parties, partyName).map((party) => (
-                <Pressable key={party.id} style={styles.suggestion} onPress={() => { setPartyName(party.name); focusSet(0); }}>
-                  <Text style={styles.suggestionText}>{party.name}</Text>
-                </Pressable>
-              ))}
-            </>
-          ) : null}
-          {saved && (
-            <>
-              <View style={styles.actions}>
-                <Pressable style={styles.action} onPress={() => run(printReceipt)}><Text style={styles.actionText}>Print</Text></Pressable>
-                <Pressable style={styles.action} onPress={() => run(shareReceipt)}><Text style={styles.actionText}>Share</Text></Pressable>
-                <Pressable style={styles.action} onPress={() => run(downloadReceipt)}><Text style={styles.actionText}>Download</Text></Pressable>
+    <KeyboardScreen>
+      <FlatList
+        ref={listRef}
+        keyboardShouldPersistTaps="handled"
+        onScrollToIndexFailed={(info) => {
+          listRef.current?.scrollToOffset({ offset: Math.max(0, info.averageItemLength * info.index), animated: true });
+        }}
+        data={saved ? groupsFor(receipt.wagons) : receipt.wagons}
+        keyExtractor={(item) => saved ? `set-${item.setNo}` : String(item.id)}
+        contentContainerStyle={styles.page}
+        ListHeaderComponent={(
+          <View style={styles.sheet}>
+            {error ? <Text style={styles.error}>{error}</Text> : null}
+            <StatementHeader title="RAILWAY RECEIPT" reference={`RR ${receipt.rrNo}`} />
+            {receipt.closed ? <Text style={styles.closed}>Closed</Text> : null}
+            <StatementFields rows={[
+              ['RR No', receipt.rrNo],
+              ['RR Date', receipt.rrDate],
+              ['Station From', receipt.stationFrom],
+              ['Station To', receipt.stationTo],
+              ['FNR', receipt.fnr],
+              ['Commodity', receipt.commodityDescription],
+              ...(saved ? [['Party name', receipt.partyName]] : []),
+            ]} />
+            <Text style={styles.muted}>Uploaded {formatWhen(receipt.uploadedAt)} by {receipt.uploadedBy.name}</Text>
+            {!saved ? (
+              <Text style={styles.pendingNote}>
+                {route.params.justUploaded ? 'RR saved. ' : ''}Party name and set no are pending. Enter them now, or come back later from the RR register.
+              </Text>
+            ) : null}
+            {!saved && canEdit ? (
+              <>
+                <Text style={styles.label}>Party name</Text>
+                <TextInput
+                  style={styles.input}
+                  value={partyName}
+                  placeholder="Enter party name"
+                  returnKeyType="next"
+                  blurOnSubmit={false}
+                  onSubmitEditing={() => {
+                    setPartyName((current) => expandedPartyName(parties, current, current));
+                    focusSet(0);
+                  }}
+                  onChangeText={(value) => setPartyName(expandedPartyName(parties, value, partyName))}
+                />
+                {partyChoices(parties, partyName).map((party) => (
+                  <Pressable key={party.id} style={styles.suggestion} onPress={() => { setPartyName(party.name); focusSet(0); }}>
+                    <Text style={styles.suggestionText}>{party.name}</Text>
+                  </Pressable>
+                ))}
+              </>
+            ) : null}
+            {saved && summary ? (
+              <View style={styles.summary}>
+                <Text style={styles.summaryTitle}>RR summary</Text>
+                <View style={styles.summaryGrid}>
+                  {[
+                    ['Trucks used', summary.vehicleCount],
+                    ['Total bags', summary.totalBags],
+                    ['Bags taken', summary.bagsTaken],
+                    ['Balance bags', summary.balanceBags],
+                  ].map(([label, value]) => (
+                    <View key={label} style={styles.summaryTile}>
+                      <Text style={styles.summaryLabel}>{label}</Text>
+                      <Text style={[styles.summaryValue, label === 'Balance bags' && Number(value) < 0 && { color: colors.danger }]}>{value ?? 0}</Text>
+                    </View>
+                  ))}
+                </View>
+                <View style={styles.actions}>
+                  <Pressable style={styles.action} onPress={() => navigation.navigate('RrBagView', { rr: summary })}><Text style={styles.actionText}>View</Text></Pressable>
+                  <Pressable style={styles.action} onPress={() => run(() => printRrBags(summary))}><Text style={styles.actionText}>Print</Text></Pressable>
+                  <Pressable style={styles.action} onPress={() => run(() => shareRrBags(summary))}><Text style={styles.actionText}>Share</Text></Pressable>
+                  <Pressable style={styles.action} onPress={() => run(() => downloadRrBags(summary))}><Text style={styles.actionText}>Download</Text></Pressable>
+                </View>
               </View>
-              {!receipt.closed ? (
-                <Pressable style={styles.close} onPress={() => navigation.navigate('RrClose', { id: receipt.id })}>
-                  <Text style={styles.closeText}>RR closed</Text>
+            ) : null}
+            {saved && (
+              <>
+                <Text style={styles.summaryTitle}>Railway receipt</Text>
+                <View style={styles.actions}>
+                  <Pressable style={styles.action} onPress={() => run(printReceipt)}><Text style={styles.actionText}>Print</Text></Pressable>
+                  <Pressable style={styles.action} onPress={() => run(shareReceipt)}><Text style={styles.actionText}>Share</Text></Pressable>
+                  <Pressable style={styles.action} onPress={() => run(downloadReceipt)}><Text style={styles.actionText}>Download</Text></Pressable>
+                </View>
+                {!receipt.closed ? (
+                  <Pressable style={styles.close} onPress={() => navigation.navigate('RrClose', { id: receipt.id })}>
+                    <Text style={styles.closeText}>RR closed</Text>
+                  </Pressable>
+                ) : null}
+                {receipt.closed ? (
+                  <Pressable style={styles.reopen} onPress={() => {
+                    setError('');
+                    api(`/api/receipts/${receipt.id}/open`, { method: 'POST' })
+                      .then((data) => setReceipt(data.receipt))
+                      .catch((err) => setError(err.message));
+                  }}>
+                    <Text style={styles.reopenText}>Reopen RR</Text>
+                  </Pressable>
+                ) : null}
+                <Pressable style={styles.dashboard} onPress={() => navigation.navigate('Dashboard')}>
+                  <Text style={styles.dashboardText}>Home</Text>
                 </Pressable>
-              ) : null}
-              {receipt.closed ? (
-                <Pressable style={styles.reopen} onPress={() => {
-                  setError('');
-                  api(`/api/receipts/${receipt.id}/open`, { method: 'POST' })
-                    .then((data) => setReceipt(data.receipt))
-                    .catch((err) => setError(err.message));
-                }}>
-                  <Text style={styles.reopenText}>Reopen RR</Text>
-                </Pressable>
-              ) : null}
-              <Pressable style={styles.dashboard} onPress={() => navigation.navigate('Dashboard')}>
-                <Text style={styles.dashboardText}>Home</Text>
-              </Pressable>
-            </>
-          )}
-        </View>
-      )}
-      renderItem={({ item, index }) => saved ? (
-        <View style={styles.setCard}>
-          <Text style={styles.shed}>Set no: {item.setNo}</Text>
-          <Text style={styles.row}><Text style={styles.rowLabel}>Total bags: </Text>{(receipt.sets || []).find((set) => String(set.setNo) === String(item.setNo))?.totalBags ?? item.wagons.reduce((sum, wagon) => sum + Number(wagon.articleCount || 0), 0)}</Text>
-          <Text style={styles.row}><Text style={styles.rowLabel}>Balance bags: </Text>{(receipt.sets || []).find((set) => String(set.setNo) === String(item.setNo))?.balanceBags ?? item.wagons.reduce((sum, wagon) => sum + Number(wagon.articleCount || 0), 0)}</Text>
-          {item.wagons.map((wagon) => (
-            <View key={wagon.id} style={styles.wagonLine}>
-              <Text style={styles.wagonTitle}>S.no {wagon.sno}</Text>
-              <Text style={styles.wagonNo}>Wagon no  {wagon.wagonNo}</Text>
-              <Text style={styles.muted}>{wagon.owningRly} · {wagon.wagonType} · {wagon.articleCount} bags</Text>
+              </>
+            )}
+          </View>
+        )}
+        renderItem={({ item, index }) => saved ? (
+          <View style={styles.setCard}>
+            <Text style={styles.shed}>Set no: {item.setNo}</Text>
+            <Text style={styles.row}><Text style={styles.rowLabel}>Total bags: </Text>{(receipt.sets || []).find((set) => String(set.setNo) === String(item.setNo))?.totalBags ?? item.wagons.reduce((sum, wagon) => sum + Number(wagon.articleCount || 0), 0)}</Text>
+            <Text style={styles.row}><Text style={styles.rowLabel}>Balance bags: </Text>{(receipt.sets || []).find((set) => String(set.setNo) === String(item.setNo))?.balanceBags ?? item.wagons.reduce((sum, wagon) => sum + Number(wagon.articleCount || 0), 0)}</Text>
+            {item.wagons.map((wagon) => (
+              <View key={wagon.id} style={[styles.wagonLine, wagon.shared && styles.sharedLine]}>
+                {wagon.shared ? <Text style={styles.sharedBadge}>Shared · {setsLabel(wagon.shedNo)}</Text> : null}
+                <Text style={styles.wagonTitle}>S.no {wagon.sno}</Text>
+                <Text style={styles.wagonNo}>Wagon no  {wagon.wagonNo}</Text>
+                <Text style={styles.muted}>{wagon.owningRly} · {wagon.wagonType} · {wagon.articleCount} bags{wagon.shared ? ' · one balance for both sets' : ''}</Text>
+              </View>
+            ))}
+          </View>
+        ) : (
+          <View style={[styles.wagon, isShared(item.shedNo) && styles.sharedCard]}>
+            <View style={styles.wagonHead}>
+              <View style={styles.wagonHeadText}>
+                <Text style={styles.wagonTitle}>S.no {item.sno}</Text>
+                <Text style={styles.wagonNo}>Wagon no  {item.wagonNo}</Text>
+              </View>
             </View>
-          ))}
-        </View>
-      ) : (
-        <View style={styles.wagon}>
-          <Text style={styles.wagonTitle}>S.no {item.sno}</Text>
-          <Text style={styles.wagonNo}>Wagon no  {item.wagonNo}</Text>
-          <Text style={styles.muted}>{item.owningRly} · {item.wagonType} · {item.articleCount} bags</Text>
-          <TextInput
-            ref={(node) => { setRefs.current[item.id] = node; }}
-            style={styles.input}
-            value={item.shedNo || ''}
-            placeholder="Set no"
-            keyboardType="number-pad"
-            editable={canEdit}
-            returnKeyType={index === receipt.wagons.length - 1 ? 'done' : 'next'}
-            blurOnSubmit={index === receipt.wagons.length - 1}
-            onSubmitEditing={() => focusSet(index + 1)}
-            onChangeText={(value) => {
-              setReceipt((current) => ({
-                ...current,
-                wagons: current.wagons.map((wagon) => wagon.id === item.id ? { ...wagon, shedNo: value } : wagon),
-              }));
-              queueNextSet(index, value);
-            }}
-          />
-        </View>
-      )}
-      ListFooterComponent={saved ? (
-        <Pressable style={styles.dashboard} onPress={() => navigation.navigate('Dashboard')}>
-          <Text style={styles.dashboardText}>Home</Text>
-        </Pressable>
-      ) : canEdit ? (
-        <View style={{ gap: 10, marginTop: 8 }}>
-          <Pressable style={styles.primary} disabled={busy} onPress={save}>
-            <Text style={styles.primaryText}>{busy ? 'Saving…' : 'Submit'}</Text>
+            <Text style={styles.muted}>{item.owningRly} · {item.wagonType} · {item.articleCount} bags</Text>
+            {isShared(item.shedNo) ? (
+              <Text style={styles.sharedBadge}>Shared · {setsLabel(item.shedNo)} · one balance</Text>
+            ) : null}
+            <TextInput
+              ref={(node) => { setRefs.current[item.id] = node; }}
+              style={[styles.input, isShared(item.shedNo) && styles.sharedInput]}
+              value={item.shedNo || ''}
+              placeholder={sharedSupported ? 'Set no, e.g. 3 or 1,2' : 'Set no (1–18)'}
+              keyboardType={sharedSupported ? 'decimal-pad' : 'number-pad'}
+              maxLength={sharedSupported ? 5 : 2}
+              editable={canEdit}
+              returnKeyType={index === receipt.wagons.length - 1 ? 'done' : 'next'}
+              blurOnSubmit={index === receipt.wagons.length - 1}
+              onSubmitEditing={() => {
+                if (jumpTimer.current) clearTimeout(jumpTimer.current);
+                focusSet(index + 1);
+              }}
+              onChangeText={(raw) => {
+                // Older server: one set only, numbers only.
+                const value = sharedSupported ? raw : raw.replace(/[^0-9]/g, '');
+                setReceipt((current) => ({
+                  ...current,
+                  wagons: current.wagons.map((wagon) => wagon.id === item.id ? { ...wagon, shedNo: value } : wagon),
+                }));
+                queueNextSet(index, value);
+              }}
+            />
+          </View>
+        )}
+        ListFooterComponent={saved ? (
+          <Pressable style={styles.dashboard} onPress={() => navigation.navigate('Dashboard')}>
+            <Text style={styles.dashboardText}>Home</Text>
           </Pressable>
-          <Pressable style={styles.dashboard} disabled={busy} onPress={() => navigation.navigate('Dashboard')}>
-            <Text style={styles.dashboardText}>Enter details later</Text>
-          </Pressable>
-        </View>
-      ) : null}
-    />
+        ) : canEdit ? (
+          <View style={{ gap: 10, marginTop: 8 }}>
+            <Pressable style={styles.primary} disabled={busy} onPress={save}>
+              <Text style={styles.primaryText}>{busy ? 'Saving…' : 'Submit'}</Text>
+            </Pressable>
+            <Pressable style={styles.dashboard} disabled={busy} onPress={() => navigation.navigate('Dashboard')}>
+              <Text style={styles.dashboardText}>Enter details later</Text>
+            </Pressable>
+          </View>
+        ) : null}
+      />
+    </KeyboardScreen>
   );
 }
 
 const styles = StyleSheet.create({
+  wagonHead: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
+  wagonHeadText: { flex: 1, gap: 2 },
+  sharedCard: { backgroundColor: SHARED_COLOR.bg, borderColor: SHARED_COLOR.line, borderWidth: 2 },
+  sharedInput: { borderColor: SHARED_COLOR.line, borderWidth: 2 },
+  sharedLine: { backgroundColor: SHARED_COLOR.bg, borderRadius: 10, padding: 8, borderTopColor: SHARED_COLOR.line },
+  sharedBadge: { alignSelf: 'flex-start', backgroundColor: SHARED_COLOR.badge, color: '#fff', fontWeight: '800', fontSize: 12, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3, overflow: 'hidden' },
+  summary: { backgroundColor: colors.okSoft, borderRadius: 14, padding: 12, gap: 10, borderWidth: 1, borderColor: colors.line },
+  summaryTitle: { fontSize: 16, fontWeight: '800', color: colors.ink },
+  summaryGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  summaryTile: { flexBasis: '47%', flexGrow: 1, backgroundColor: '#fff', borderRadius: 10, padding: 10, borderWidth: 1, borderColor: colors.line },
+  summaryLabel: { color: colors.muted, fontSize: 12, fontWeight: '700' },
+  summaryValue: { color: colors.ink, fontSize: 20, fontWeight: '800', marginTop: 2 },
   page: { padding: 18, gap: 10 },
   sheet: { backgroundColor: colors.panel, borderRadius: 18, padding: 16, borderWidth: 1, borderColor: colors.line, gap: 10 },
   closed: { alignSelf: 'flex-start', backgroundColor: colors.dangerSoft, color: colors.danger, fontWeight: '700', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 4, overflow: 'hidden' },

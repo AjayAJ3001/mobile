@@ -16,14 +16,14 @@ export function rrBagFields(rr) {
     ['Total RR bags', rr.totalBags ?? 0],
     ['Bags taken', rr.bagsTaken ?? 0],
     ['Balance bags', rr.balanceBags ?? 0],
-    ['Vehicles taken', rr.vehicleCount ?? (rr.vehicles || []).length],
+    ['Trucks used', rr.vehicleCount ?? new Set((rr.vehicles || []).map((v) => v.truckId)).size],
   ];
 }
 
 function rrBagHtml(rr) {
   const setRows = (rr.sets || []).map((set) => `
     <tr>
-      <td>Set ${escapeHtml(set.setNo)}</td>
+      <td>Set ${escapeHtml(set.setNo)}${set.shared ? `<br/><b style="color:#A21CAF">shared with Set ${escapeHtml((set.sharedWith || []).join(', '))}</b>` : ''}</td>
       <td>${escapeHtml(set.totalBags)}</td>
       <td>${escapeHtml(set.bagsTaken)}</td>
       <td>${escapeHtml(set.balanceBags)}</td>
@@ -40,18 +40,19 @@ function rrBagHtml(rr) {
       <td>${escapeHtml(v.deliveryTo || '—')}</td>
     </tr>`).join('');
   return statementDocument({
-    title: 'RR BAG STATEMENT',
+    title: 'RR SUMMARY REPORT',
     reference: `RR ${rr.rrNo}`,
     fields: rrBagFields(rr),
     body: `<h2>Set-wise bags</h2>
     <table class="data">
-      <thead><tr><th>Set</th><th>Total bags</th><th>Bags taken</th><th>Balance</th><th>Vehicles</th></tr></thead>
+      <thead><tr><th>Set</th><th>Total bags</th><th>Bags taken</th><th>Balance</th><th>Trucks</th></tr></thead>
       <tbody>${setRows || '<tr><td colspan="5">No sets</td></tr>'}</tbody>
     </table>
-    <h2>Vehicles</h2>
+    ${(rr.sets || []).some((set) => set.shared) ? `<p style="font-size:11px;color:#701A75">Sets marked "shared" share a wagon with another set: that wagon has one balance, shown in each of its sets. Bags taken per set add up to the RR total; set totals and balances can add up to more.</p>` : ''}
+    <h2>Trucks</h2>
     <table class="data">
       <thead><tr><th>S.no</th><th>Truck number</th><th>Trip</th><th>Set</th><th>Wagon no</th><th>Bags</th><th>Delivery to</th></tr></thead>
-      <tbody>${vehicleRows || '<tr><td colspan="7">No vehicle has taken bags</td></tr>'}</tbody>
+      <tbody>${vehicleRows || '<tr><td colspan="7">No truck has taken bags yet</td></tr>'}</tbody>
     </table>`,
   });
 }
